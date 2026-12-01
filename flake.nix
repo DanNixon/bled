@@ -18,7 +18,7 @@
         rustup
         flip-link
         probe-rs-tools
-        elf2uf2-rs
+        picotool
         wasm-pack
         binaryen
 
