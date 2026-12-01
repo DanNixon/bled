@@ -6,9 +6,17 @@ fmt:
 check: clippy
     cargo fmt --check
 
-clippy: (clippy-board "backpack-pico2") (clippy-board "backpack-pico2w") (clippy-board "stamp") (clippy-board "stamp-rm2")
+clippy: \
+    (clippy-board "backpack-pico2") \
+    (clippy-board "backpack-pico2w") \
+    (clippy-board "stamp") \
+    (clippy-board "stamp-rm2")
 
-build: build-backpack-pico2 build-backpack-pico2w build-stamp build-stamp-rm2
+build: \
+    build-backpack-pico2 \
+    build-backpack-pico2w \
+    build-stamp \
+    build-stamp-rm2
 
 build-backpack-pico2: (build-board "backpack-pico2")
 run-backpack-pico2: (run-board "backpack-pico2")
