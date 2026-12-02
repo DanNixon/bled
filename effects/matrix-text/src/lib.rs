@@ -3,12 +3,14 @@
 use bled_effect::guest::prelude::*;
 use core::convert::Infallible;
 use embedded_graphics::{
-    Drawable, Pixel,
+    Pixel,
     draw_target::DrawTarget,
-    geometry::{Dimensions, OriginDimensions},
-    mono_font::{MonoFont, MonoTextStyle, ascii::FONT_5X8},
+    geometry::OriginDimensions,
     pixelcolor::{Rgb888, RgbColor},
-    text::{Baseline, Text},
+};
+use u8g2_fonts::{
+    FontRenderer, fonts,
+    types::{FontColor, VerticalPosition},
 };
 
 const MAX_TEXT_BYTES: usize = 64;
@@ -19,13 +21,28 @@ const STATIC_POLL_INTERVAL_MS: u32 = 100;
 
 buffer_enum! {
     enum FontChoice {
-        0 => Font5x8 ("5x8", "Compact 5x8 pixel monospace font"),
+        0 => HelvR08 ("Helvetica 8", "10px Helvetica regular (extended Latin)"),
+        1 => HelvB08 ("Helvetica Bold 8", "10px Helvetica bold"),
+        2 => NcenR08 ("New Century 8", "10px New Century Schoolbook regular"),
+        3 => NcenB08 ("New Century Bold 8", "10px New Century Schoolbook bold"),
+        4 => TimR08 ("Times 8", "10px Times New Roman regular"),
+        5 => TimB08 ("Times Bold 8", "10px Times New Roman bold"),
+        6 => TenFatGuys ("Ten Fat Guys", "10px bold pixel font"),
+        7 => TenThinGuys ("Ten Thin Guys", "10px thin pixel font"),
+        8 => HelvR10 ("Helvetica 10", "12px Helvetica regular"),
+        9 => HelvB10 ("Helvetica Bold 10", "12px Helvetica bold"),
+        10 => NcenR10 ("New Century 10", "12px New Century Schoolbook regular"),
+        11 => NcenB10 ("New Century Bold 10", "12px New Century Schoolbook bold"),
+        12 => TimR10 ("Times 10", "12px Times New Roman regular"),
+        13 => TimB10 ("Times Bold 10", "12px Times New Roman bold"),
+        14 => DigitalDisco ("Digital Disco", "12px bold display font"),
+        15 => DigitalDiscoThin ("Digital Disco Thin", "12px thin display font"),
     }
 }
 
 const PARAM_FONT: Field<FontChoice> = Field::at_byte(0)
     .with_name("Font")
-    .with_description("Monospace font used to render the text");
+    .with_description("Font used to render the text");
 const PARAM_SCROLL_SPEED: Field<u8> = Field::at_byte(1)
     .with_name("Scroll Speed")
     .with_description("Horizontal scroll speed in pixels per second (0 = static)");
@@ -122,10 +139,29 @@ impl DrawTarget for MatrixCanvas<'_> {
     }
 }
 
-fn select_font(font: FontChoice) -> &'static MonoFont<'static> {
-    match font {
-        FontChoice::Font5x8 => &FONT_5X8,
-    }
+const FONTS: &[FontRenderer] = &[
+    // 10px high proportional fonts (ID 0 = extended Latin default, IDs 1..=7 = ASCII)
+    FontRenderer::new::<fonts::u8g2_font_helvR08_tf>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_helvB08_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_ncenR08_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_ncenB08_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_timR08_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_timB08_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_tenfatguys_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_tenthinguys_tr>().with_ignore_unknown_chars(true),
+    // 12px high proportional fonts (IDs 8..=15 = ASCII)
+    FontRenderer::new::<fonts::u8g2_font_helvR10_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_helvB10_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_ncenR10_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_ncenB10_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_timR10_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_timB10_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_DigitalDisco_tr>().with_ignore_unknown_chars(true),
+    FontRenderer::new::<fonts::u8g2_font_DigitalDiscoThin_tr>().with_ignore_unknown_chars(true),
+];
+
+fn select_font(font: FontChoice) -> &'static FontRenderer {
+    FONTS.get(font.to_u8() as usize).unwrap_or(&FONTS[0])
 }
 
 struct MatrixText {
@@ -142,7 +178,7 @@ impl Effect for MatrixText {
         {
             let mut params = ctx.parameters_mut();
             params.fill(0);
-            params.set(&PARAM_FONT, FontChoice::Font5x8).unwrap();
+            params.set(&PARAM_FONT, FontChoice::HelvR08).unwrap();
             params
                 .set(&PARAM_SCROLL_SPEED, DEFAULT_SCROLL_SPEED)
                 .unwrap();
@@ -232,14 +268,13 @@ impl MatrixText {
         let bg_colour = Rgb888::new(bg_rgb.r, bg_rgb.g, bg_rgb.b);
         let text = params.get_utf8_lossy(&PARAM_TEXT).unwrap();
 
-        let style = MonoTextStyle::new(font, text_colour);
         let text_width = if text.is_empty() {
             0
         } else {
-            Text::with_baseline(text.as_str(), Point::zero(), style, Baseline::Top)
-                .bounding_box()
-                .size
-                .width
+            font.get_rendered_dimensions(text.as_str(), Point::zero(), VerticalPosition::Top)
+                .ok()
+                .and_then(|dims| dims.bounding_box)
+                .map_or(0, |bbox| bbox.size.width)
         };
 
         let advance = if scroll_speed == 0 || text_width == 0 {
@@ -275,19 +310,23 @@ impl MatrixText {
         } else {
             (width as i32).saturating_sub(self.scroll_pos as i32)
         };
-        let draw_y = (height as i32 - font.character_size.height as i32) / 2;
+        let font_height = font
+            .get_font_bounding_box(VerticalPosition::Top)
+            .size
+            .height as i32;
+        let draw_y = (height as i32 - font_height) / 2;
 
         let mut canvas = MatrixCanvas::new(target_fixture_idx, target_matrix, fixtures, pixels);
 
         let _ = canvas.clear(bg_colour);
         if !text.is_empty() {
-            let _ = Text::with_baseline(
+            let _ = font.render(
                 text.as_str(),
                 Point::new(draw_x, draw_y),
-                style,
-                Baseline::Top,
-            )
-            .draw(&mut canvas);
+                VerticalPosition::Top,
+                FontColor::Transparent(text_colour),
+                &mut canvas,
+            );
         }
 
         StepResult::Changed
