@@ -102,10 +102,10 @@ pub enum Request {
     /// Activate an effect, or unload the active effect if no path is given.
     SetActiveEffect { path: Option<PathString> },
 
-    /// Stat the manifest of the active effect (JSON encoded).
+    /// Stat the manifest of the active effect (Postcard encoded).
     EffectManifestStat,
 
-    /// Read a chunk of the manifest of the active effect (JSON encoded).
+    /// Read a chunk of the manifest of the active effect (Postcard encoded).
     EffectManifestRead { offset: u32, length: u32 },
 
     /// Stat the command buffer of the active effect.

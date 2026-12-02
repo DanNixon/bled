@@ -228,7 +228,7 @@ impl EffectInstance {
         Ok(effect)
     }
 
-    /// Returns the raw JSON bytes from the `bled.manifest` custom section.
+    /// Returns the raw Postcard bytes from the `bled.manifest` custom section.
     pub fn manifest_bytes(&self) -> &[u8] {
         self.module
             .custom_sections()
