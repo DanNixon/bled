@@ -142,19 +142,15 @@ impl Effect for MatrixText {
         {
             let mut params = ctx.parameters_mut();
             params.fill(0);
-            params
-                .set(&PARAM_FONT, FontChoice::Font5x8)
-                .map_err(|_| ())?;
+            params.set(&PARAM_FONT, FontChoice::Font5x8).unwrap();
             params
                 .set(&PARAM_SCROLL_SPEED, DEFAULT_SCROLL_SPEED)
-                .map_err(|_| ())?;
+                .unwrap();
             params
                 .set(&PARAM_TEXT_COLOUR, RGB8::new(255, 255, 255))
-                .map_err(|_| ())?;
-            params
-                .set(&PARAM_BG_COLOUR, RGB8::new(0, 0, 0))
-                .map_err(|_| ())?;
-            params.set(&PARAM_TEXT, DEFAULT_TEXT).map_err(|_| ())?;
+                .unwrap();
+            params.set(&PARAM_BG_COLOUR, RGB8::new(0, 0, 0)).unwrap();
+            params.set(&PARAM_TEXT, DEFAULT_TEXT).unwrap();
             last_parameters.copy_from_slice(params.as_bytes());
         }
 
@@ -168,7 +164,7 @@ impl Effect for MatrixText {
     }
 
     fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        let speed = ctx.parameters().get(&PARAM_SCROLL_SPEED).unwrap_or(0);
+        let speed = ctx.parameters().get(&PARAM_SCROLL_SPEED).unwrap();
         if speed == 0 {
             STATIC_POLL_INTERVAL_MS
         } else {
@@ -218,21 +214,23 @@ impl MatrixText {
         let last = TypedBuffer::new(&self.last_parameters);
 
         let params_changed = parameters != &self.last_parameters;
-        let font_or_text_changed = params.get(&PARAM_FONT).ok() != last.get(&PARAM_FONT).ok()
-            || params.get_utf8_lossy(&PARAM_TEXT).ok() != last.get_utf8_lossy(&PARAM_TEXT).ok();
+        let font_or_text_changed = params.get(&PARAM_FONT).unwrap()
+            != last.get(&PARAM_FONT).unwrap()
+            || params.get_utf8_lossy(&PARAM_TEXT).unwrap()
+                != last.get_utf8_lossy(&PARAM_TEXT).unwrap();
 
         if font_or_text_changed {
             self.scroll_pos = 0;
             self.accum_ms = 0;
         }
 
-        let font = select_font(params.get(&PARAM_FONT).unwrap_or(FontChoice::Font5x8));
-        let scroll_speed = params.get(&PARAM_SCROLL_SPEED).unwrap_or(0);
-        let text_rgb = params.get(&PARAM_TEXT_COLOUR).unwrap_or_default();
-        let bg_rgb = params.get(&PARAM_BG_COLOUR).unwrap_or_default();
+        let font = select_font(params.get(&PARAM_FONT).unwrap());
+        let scroll_speed = params.get(&PARAM_SCROLL_SPEED).unwrap();
+        let text_rgb = params.get(&PARAM_TEXT_COLOUR).unwrap();
+        let bg_rgb = params.get(&PARAM_BG_COLOUR).unwrap();
         let text_colour = Rgb888::new(text_rgb.r, text_rgb.g, text_rgb.b);
         let bg_colour = Rgb888::new(bg_rgb.r, bg_rgb.g, bg_rgb.b);
-        let text = params.get_utf8_lossy(&PARAM_TEXT).unwrap_or_default();
+        let text = params.get_utf8_lossy(&PARAM_TEXT).unwrap();
 
         let style = MonoTextStyle::new(font, text_colour);
         let text_width = if text.is_empty() {

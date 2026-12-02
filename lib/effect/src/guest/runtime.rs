@@ -207,7 +207,7 @@ mod tests {
     impl Effect for TestEffect {
         fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
             assert_eq!(ctx.fixtures().span_count(), 1);
-            ctx.parameters_mut().set(&TEST_PARAM, 7).map_err(|_| ())?;
+            ctx.parameters_mut().set(&TEST_PARAM, 7).unwrap();
             Ok(Self)
         }
 
