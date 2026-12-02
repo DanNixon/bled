@@ -23,6 +23,11 @@ jobs:
       - name: Check
         run: nix develop --command just check
 
+      - name: PCBs
+        run: |
+          nix develop --command just pcbs
+          git checkout pcb/*
+
       - name: Build
         run: nix develop --command just build
 
@@ -39,6 +44,11 @@ jobs:
           name: effects
           path: effects/dist/
           if-no-files-found: error
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./web/app
 
       - name: Generate size report
         if: github.event_name == 'pull_request'
@@ -77,10 +87,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs:
       - ci
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
 
     permissions:
-      contents: read
       pages: write
       id-token: write
 
@@ -93,20 +102,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: DeterminateSystems/nix-installer-action@v23
-
-      - name: Build
-        run: |
-          set -x
-          cd ./web
-          nix develop --command just build
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: ./web/app
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

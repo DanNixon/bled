@@ -18,8 +18,7 @@ check: check-nix-fmt check-typos check-effects
     @just run-sub firmware check
     @just run-sub web check
 
-
-build: pcbs-fab pcbs-models dist-effects
+build: dist-effects
     @just run-sub firmware build
     @just run-sub web build
 
@@ -116,6 +115,8 @@ size-report:
             printf "| \`%s\` | %s | %s |\n" "$effect" "$(fmt_num "$bytes")" "$human"
         fi
     done
+
+pcbs: pcbs-fab pcbs-models
 
 pcbs-fab:
     @just run-sub pcb/bled-badge fab
