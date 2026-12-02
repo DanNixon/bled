@@ -15,7 +15,7 @@
 /* [Render / Export Selection] */
 
 // Which part or view to generate: "assembly", "exploded", "print_plate", "front", "back", "button"
-part = "button"; // [assembly, exploded, print_plate, front, back, button]
+part = "exploded"; // [assembly, exploded, print_plate, front, back, button]
 
 // Show imported `./fab/bled-badge.stl` and component envelopes in assembly views
 show_pcb = true;
@@ -159,9 +159,6 @@ enable_button_holes = true;
 // Enable debossed text labels next to the button holes on the back face
 enable_button_labels = true;
 
-// Diameter of the 6 button access through-holes (mm) (switches are on 3.5 mm X pitch)
-button_hole_d = 2.4;
-
 // Chamfer depth around the exterior of each button hole (mm)
 button_hole_chamfer = 0.4;
 
@@ -173,18 +170,19 @@ button_cols_x = [-59.5, -56.0, -52.5];
 // Y offset of the two button rows relative to PCB origin (mm)
 button_row_y = 9.5;
 
-// Plunger dimensions (mm). The flange is captured between the back wall and the guide shoulder.
-button_shaft_d = 1.8;
+// Plunger dimensions (mm). The PCB-facing flange is captured between the switch and guide tip.
+button_shaft_d = 2.0;
 button_flange_d = 3.0;
-button_flange_thickness = 0.55;
-button_shaft_protrusion = 0.4;
-button_tip_z = -3.6;
+button_flange_thickness = 0.5;
+button_shaft_protrusion = 1.0;
+// Nominal outward face of the tactile-switch envelope on the PCB (mm)
+button_switch_surface_z = -4.2;
+// Rest clearance between the flange and switch; this is the available press travel (mm)
+button_flange_switch_clearance = 0.15;
+// Clearance between the flange and the retaining end of the guide sleeve (mm)
 button_flange_back_clearance = 0.1;
-button_flange_front_clearance = 0.15;
-button_guide_recess_d = 3.3;
-button_guide_bore_d = 2.4;
+button_guide_bore_d = 2.8;
 button_guide_outer_d = 4.2;
-button_guide_tip_z = -4.0;
 button_print_spacing = 8.0;
 
 /* [Resolution] */
@@ -344,32 +342,28 @@ module case_front() {
 // Back Half Module (Rear Cavity + Clamping Rails + USB-C + Button Cutouts)
 // ============================================================================
 button_outer_z = z_back_outer - button_shaft_protrusion;
-button_flange_z = z_back_inner + button_flange_back_clearance;
-button_guide_shoulder_z = button_flange_z + button_flange_thickness + button_flange_front_clearance;
+button_flange_z = button_switch_surface_z - button_flange_switch_clearance - button_flange_thickness;
+button_guide_tip_z = button_flange_z - button_flange_back_clearance;
 
-// One separate-print plunger, modeled with its exterior end at local Z=0.
+// One separate-print plunger, modeled with its exterior end at local Z=0 and flange at the inner end.
 module button_element() {
-    shaft_length = button_tip_z - button_outer_z;
-    flange_local_z = button_flange_z - button_outer_z;
+    shaft_length = button_flange_z - button_outer_z;
 
     union() {
         cylinder(d = button_shaft_d, h = shaft_length);
-        translate([0, 0, flange_local_z])
+        translate([0, 0, shaft_length])
             cylinder(d = button_flange_d, h = button_flange_thickness);
     }
 }
 
-// Back-shell guide sleeves have a wide shallow flange pocket followed by a close shaft bore.
+// Inward-projecting guide sleeves end behind the PCB-facing flange and retain it at the tip.
 module button_guide_support(x, y) {
     difference() {
         translate([x, y, z_back_inner - 0.1])
             cylinder(d = button_guide_outer_d, h = button_guide_tip_z - z_back_inner + 0.1);
 
         translate([x, y, z_back_inner - 0.11])
-            cylinder(d = button_guide_recess_d, h = button_guide_shoulder_z - z_back_inner + 0.11);
-
-        translate([x, y, button_guide_shoulder_z - 0.01])
-            cylinder(d = button_guide_bore_d, h = button_guide_tip_z - button_guide_shoulder_z + 0.02);
+            cylinder(d = button_guide_bore_d, h = button_guide_tip_z - z_back_inner + 0.12);
     }
 }
 
@@ -475,11 +469,11 @@ module case_back() {
             for (bx = button_cols_x) {
                 for (by = [-button_row_y, button_row_y]) {
                     translate([bx, by, z_back_outer - 0.1]) {
-                        cylinder(d = button_hole_d, h = back_wall_thickness + 0.2);
+                        cylinder(d = button_guide_bore_d, h = back_wall_thickness + 0.2);
                         // Exterior entry chamfer
                         cylinder(
-                            d1 = button_hole_d + 2 * button_hole_chamfer,
-                            d2 = button_hole_d,
+                            d1 = button_guide_bore_d + 2 * button_hole_chamfer,
+                            d2 = button_guide_bore_d,
                             h  = button_hole_chamfer + 0.1
                         );
                     }
