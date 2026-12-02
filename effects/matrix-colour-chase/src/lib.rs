@@ -13,9 +13,7 @@ wasm_effect!(
     ManifestDef::new("Mat. Col. Chase")
         .parameters(&[PARAM_DELAY.manifest(), PARAM_BRIGHTNESS.manifest(),]),
     MatrixColourChase,
-    4096,
-    0,
-    3
+    4096
 );
 
 struct MatrixColourChase {

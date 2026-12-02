@@ -43,9 +43,7 @@ wasm_effect!(
             PARAM_BRIGHTNESS_BLUE.manifest(),
         ]),
     MatrixGameOfLife,
-    4096,
-    1,
-    5
+    4096
 );
 
 #[derive(Clone, Copy)]

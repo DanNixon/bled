@@ -12,7 +12,6 @@ use embedded_graphics::{
 };
 
 const MAX_TEXT_BYTES: usize = 64;
-const PARAMETER_LEN: usize = 8 + MAX_TEXT_BYTES;
 
 const DEFAULT_SCROLL_SPEED: u8 = 10;
 const DEFAULT_TEXT: &str = "Hello, BLED!";
@@ -40,20 +39,18 @@ const PARAM_TEXT: Field<Utf8<MAX_TEXT_BYTES>> = Field::at_byte(8)
     .with_name("Text")
     .with_description("NUL-terminated UTF-8 text to display");
 
+const MANIFEST: ManifestDef<'static> = ManifestDef::new("Matrix Text").parameters(&[
+    PARAM_FONT.manifest(),
+    PARAM_SCROLL_SPEED.manifest(),
+    PARAM_TEXT_COLOUR.manifest(),
+    PARAM_BG_COLOUR.manifest(),
+    PARAM_TEXT.manifest(),
+]);
+
+const PARAMETER_LEN: usize = MANIFEST.parameter_bytes();
+
 #[cfg(target_arch = "wasm32")]
-wasm_effect!(
-    ManifestDef::new("Matrix Text").parameters(&[
-        PARAM_FONT.manifest(),
-        PARAM_SCROLL_SPEED.manifest(),
-        PARAM_TEXT_COLOUR.manifest(),
-        PARAM_BG_COLOUR.manifest(),
-        PARAM_TEXT.manifest(),
-    ]),
-    MatrixText,
-    4096,
-    0,
-    PARAMETER_LEN
-);
+wasm_effect!(MANIFEST, MatrixText, 4096);
 
 struct MatrixCanvas<'a> {
     fixture_idx: usize,
