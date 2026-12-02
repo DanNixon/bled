@@ -13,9 +13,7 @@ wasm_effect!(
     ManifestDef::new("Span Col. Chase")
         .parameters(&[PARAM_DELAY.manifest(), PARAM_BRIGHTNESS.manifest(),]),
     SpanColourChase,
-    4096,
-    0,
-    3
+    4096
 );
 
 struct SpanColourChase {

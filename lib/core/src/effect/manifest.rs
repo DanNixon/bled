@@ -243,6 +243,20 @@ impl FieldTypeDef<'_> {
         }
     }
 
+    /// Number of bits occupied by a field of this type.
+    #[must_use]
+    pub const fn bit_len(&self) -> usize {
+        match self {
+            Self::Bool => 1,
+            Self::U8 | Self::I8 | Self::Enum { .. } => 8,
+            Self::U16 | Self::I16 => 16,
+            Self::U32 | Self::I32 | Self::F32 => 32,
+            Self::Rgb8 => 24,
+            Self::Utf8 { max_bytes } => *max_bytes as usize * 8,
+            Self::Bytes { len } => *len as usize * 8,
+        }
+    }
+
     const fn validate(&self) {
         if let Self::Enum { variants } = self {
             assert!(
@@ -268,6 +282,12 @@ pub struct FieldDef<'a> {
 }
 
 impl FieldDef<'_> {
+    /// Zero-based bit index one past the last bit occupied by this field.
+    #[must_use]
+    pub const fn bit_end(&self) -> usize {
+        self.bit_offset as usize + self.ty.bit_len()
+    }
+
     const fn validate(&self) {
         if let Some(name) = self.name {
             assert!(
@@ -316,6 +336,18 @@ impl<'a> ManifestDef<'a> {
     pub const fn parameters(mut self, parameters: &'a [FieldDef<'a>]) -> Self {
         self.parameters = parameters;
         self
+    }
+
+    /// Minimum command buffer size in bytes required to hold every command field.
+    #[must_use]
+    pub const fn command_bytes(&self) -> usize {
+        buffer_bytes(self.commands)
+    }
+
+    /// Minimum parameter buffer size in bytes required to hold every parameter field.
+    #[must_use]
+    pub const fn parameter_bytes(&self) -> usize {
+        buffer_bytes(self.parameters)
     }
 
     const fn validate(&self) {
@@ -368,6 +400,19 @@ impl<'a> ManifestDef<'a> {
         );
         buf
     }
+}
+
+const fn buffer_bytes(fields: &[FieldDef<'_>]) -> usize {
+    let mut bits = 0;
+    let mut i = 0;
+    while i < fields.len() {
+        let end = fields[i].bit_end();
+        if end > bits {
+            bits = end;
+        }
+        i += 1;
+    }
+    bits.div_ceil(8)
 }
 
 struct ConstEncoder<'a> {
@@ -535,6 +580,63 @@ mod test {
             def.commands.iter().map(convert_field).collect(),
             def.parameters.iter().map(convert_field).collect(),
         )
+    }
+
+    const fn field(bit_offset: u16, ty: FieldTypeDef<'static>) -> FieldDef<'static> {
+        FieldDef {
+            name: None,
+            description: None,
+            bit_offset,
+            ty,
+        }
+    }
+
+    #[test]
+    fn field_type_bit_lengths() {
+        const VARIANTS: &[EnumVariantDef<'static>] = &[EnumVariantDef::new(0, "A")];
+        assert_eq!(FieldTypeDef::Bool.bit_len(), 1);
+        assert_eq!(FieldTypeDef::U8.bit_len(), 8);
+        assert_eq!(FieldTypeDef::I8.bit_len(), 8);
+        assert_eq!(FieldTypeDef::U16.bit_len(), 16);
+        assert_eq!(FieldTypeDef::I16.bit_len(), 16);
+        assert_eq!(FieldTypeDef::U32.bit_len(), 32);
+        assert_eq!(FieldTypeDef::I32.bit_len(), 32);
+        assert_eq!(FieldTypeDef::F32.bit_len(), 32);
+        assert_eq!(FieldTypeDef::Rgb8.bit_len(), 24);
+        assert_eq!(FieldTypeDef::Utf8 { max_bytes: 64 }.bit_len(), 512);
+        assert_eq!(FieldTypeDef::Bytes { len: 3 }.bit_len(), 24);
+        assert_eq!(FieldTypeDef::Enum { variants: VARIANTS }.bit_len(), 8);
+    }
+
+    #[test]
+    fn empty_manifest_needs_no_buffers() {
+        const DEF: ManifestDef<'static> = ManifestDef::new("Empty");
+        assert_eq!(DEF.command_bytes(), 0);
+        assert_eq!(DEF.parameter_bytes(), 0);
+    }
+
+    #[test]
+    fn buffer_sizes_cover_the_furthest_field_end() {
+        const COMMANDS: &[FieldDef<'static>] =
+            &[field(2, FieldTypeDef::Bool), field(15, FieldTypeDef::Bool)];
+        const PARAMETERS: &[FieldDef<'static>] = &[
+            field(0, FieldTypeDef::U16),
+            field(64, FieldTypeDef::Utf8 { max_bytes: 64 }),
+            field(16, FieldTypeDef::Rgb8),
+        ];
+        const DEF: ManifestDef<'static> = ManifestDef::new("Sizes")
+            .commands(COMMANDS)
+            .parameters(PARAMETERS);
+
+        assert_eq!(DEF.command_bytes(), 2);
+        assert_eq!(DEF.parameter_bytes(), 8 + 64);
+    }
+
+    #[test]
+    fn single_bit_field_rounds_up_to_one_byte() {
+        const COMMANDS: &[FieldDef<'static>] = &[field(0, FieldTypeDef::Bool)];
+        const DEF: ManifestDef<'static> = ManifestDef::new("Bit").commands(COMMANDS);
+        assert_eq!(DEF.command_bytes(), 1);
     }
 
     #[cfg(feature = "alloc")]

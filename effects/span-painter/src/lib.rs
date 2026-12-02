@@ -25,9 +25,7 @@ wasm_effect!(
         ])
         .parameters(&[PARAM_COLOUR.manifest()]),
     SpanPainter,
-    4096,
-    3,
-    3
+    4096
 );
 
 struct SpanPainter;

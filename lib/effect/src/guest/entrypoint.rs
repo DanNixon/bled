@@ -66,11 +66,12 @@ macro_rules! __bled_effect_entrypoint {
 /// Declare a BLED WASM effect.
 ///
 /// The manifest is Postcard-encoded at compile time and embedded in the
-/// `bled.manifest` custom section. The effect type must implement
-/// [`Effect`](crate::guest::Effect).
+/// `bled.manifest` custom section. The command and parameter buffer sizes are
+/// derived from the manifest's field descriptors. The effect type must
+/// implement [`Effect`](crate::guest::Effect).
 #[macro_export]
 macro_rules! wasm_effect {
-    ($manifest:expr, $effect_type:ty, $max_pixel_count:expr, $command_bytes:expr, $parameter_bytes:expr) => {
+    ($manifest:expr, $effect_type:ty, $max_pixel_count:expr) => {
         const __BLED_EFFECT_MANIFEST: $crate::bled_core::effect::ManifestDef<'static> = $manifest;
         const __BLED_EFFECT_MANIFEST_LEN: usize = __BLED_EFFECT_MANIFEST.encoded_len();
 
@@ -87,8 +88,8 @@ macro_rules! wasm_effect {
         $crate::__bled_effect_entrypoint!(
             $effect_type,
             $max_pixel_count,
-            $command_bytes,
-            $parameter_bytes
+            __BLED_EFFECT_MANIFEST.command_bytes(),
+            __BLED_EFFECT_MANIFEST.parameter_bytes()
         );
     };
 }
