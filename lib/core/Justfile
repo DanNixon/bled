@@ -1,7 +1,7 @@
 default: check
 
 test:
-    cargo test
+    cargo test -F alloc
 
 fmt:
     cargo fmt
