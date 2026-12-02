@@ -13,6 +13,11 @@ crate-type = ["cdylib"]
 [dependencies]
 bled-effect = { path = "../../lib/effect" }
 embedded-graphics = { version = "0.8.2", git = "https://github.com/DanNixon/embedded-graphics", rev = "5062fdbc647958642c4c5b652509fc6f8299bfae" }
+u8g2-fonts = "0.9.1"
+
+[patch.crates-io]
+embedded-graphics = { git = "https://github.com/DanNixon/embedded-graphics", rev = "5062fdbc647958642c4c5b652509fc6f8299bfae" }
+embedded-graphics-core = { git = "https://github.com/DanNixon/embedded-graphics", rev = "5062fdbc647958642c4c5b652509fc6f8299bfae" }
 
 [profile.release]
 codegen-units = 1
