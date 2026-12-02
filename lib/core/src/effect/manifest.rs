@@ -1,7 +1,26 @@
 use crate::{NameString, config::MAX_NAME_LEN};
 use getset::Getters;
-use heapless::{String, Vec};
 use serde::{Deserialize, Serialize};
+
+#[cfg(feature = "alloc")]
+mod storage {
+    /// Growable list used for decoded manifest descriptors; the capacity is ignored.
+    pub type List<T, const N: usize> = alloc::vec::Vec<T>;
+
+    /// Owned text used for decoded manifest names; the capacity is ignored.
+    pub type Text<const N: usize> = alloc::string::String;
+}
+
+#[cfg(not(feature = "alloc"))]
+mod storage {
+    /// Fixed-capacity list used for decoded manifest descriptors.
+    pub type List<T, const N: usize> = heapless::Vec<T, N>;
+
+    /// Fixed-capacity text used for decoded manifest names.
+    pub type Text<const N: usize> = heapless::String<N>;
+}
+
+use storage::{List, Text};
 
 /// Maximum number of command descriptors in an effect manifest.
 pub const MAX_COMMAND_DESCRIPTORS: usize = 16;
@@ -20,17 +39,17 @@ pub const MAX_FIELD_DESCRIPTION_LEN: usize = 64;
 
 /// Description of an effect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
 #[getset(get = "pub")]
 pub struct EffectManifest {
     /// Human-readable effect name.
     name: NameString,
 
     /// Descriptors for the commands supported by this effect.
-    command_descriptors: Vec<FieldDescriptor, MAX_COMMAND_DESCRIPTORS>,
+    command_descriptors: List<FieldDescriptor, MAX_COMMAND_DESCRIPTORS>,
 
     /// Descriptors for the parameters supported by this effect.
-    parameter_descriptors: Vec<FieldDescriptor, MAX_PARAMETER_DESCRIPTORS>,
+    parameter_descriptors: List<FieldDescriptor, MAX_PARAMETER_DESCRIPTORS>,
 }
 
 impl EffectManifest {
@@ -38,8 +57,8 @@ impl EffectManifest {
     #[must_use]
     pub const fn new(
         name: NameString,
-        command_descriptors: Vec<FieldDescriptor, MAX_COMMAND_DESCRIPTORS>,
-        parameter_descriptors: Vec<FieldDescriptor, MAX_PARAMETER_DESCRIPTORS>,
+        command_descriptors: List<FieldDescriptor, MAX_COMMAND_DESCRIPTORS>,
+        parameter_descriptors: List<FieldDescriptor, MAX_PARAMETER_DESCRIPTORS>,
     ) -> Self {
         Self {
             name,
@@ -51,14 +70,14 @@ impl EffectManifest {
 
 /// Describes a typed command or parameter field in an effect's buffer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
 #[getset(get = "pub")]
 pub struct FieldDescriptor {
     /// Optional human-readable field name.
-    name: Option<String<MAX_FIELD_NAME_LEN>>,
+    name: Option<Text<MAX_FIELD_NAME_LEN>>,
 
     /// Optional user-friendly description of the field.
-    description: Option<String<MAX_FIELD_DESCRIPTION_LEN>>,
+    description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
 
     /// Zero-based bit offset of the field within its buffer.
     bit_offset: u16,
@@ -71,8 +90,8 @@ impl FieldDescriptor {
     /// Create a new field descriptor.
     #[must_use]
     pub const fn new(
-        name: Option<String<MAX_FIELD_NAME_LEN>>,
-        description: Option<String<MAX_FIELD_DESCRIPTION_LEN>>,
+        name: Option<Text<MAX_FIELD_NAME_LEN>>,
+        description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
         bit_offset: u16,
         ty: FieldType,
     ) -> Self {
@@ -88,7 +107,7 @@ impl FieldDescriptor {
 /// Supported value types for effect command and parameter fields.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
 pub enum FieldType {
     /// Single-bit boolean flag.
     Bool,
@@ -114,23 +133,23 @@ pub enum FieldType {
     Bytes { len: u16 },
     /// Unsigned 8-bit enumeration with named variants.
     Enum {
-        variants: Vec<EnumVariantDescriptor, MAX_ENUM_VARIANTS>,
+        variants: List<EnumVariantDescriptor, MAX_ENUM_VARIANTS>,
     },
 }
 
 /// Describes a single variant of an [`FieldType::Enum`] field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
 #[getset(get = "pub")]
 pub struct EnumVariantDescriptor {
     /// Raw byte value stored in the buffer for this variant.
     value: u8,
 
     /// Human-readable variant name.
-    name: String<MAX_FIELD_NAME_LEN>,
+    name: Text<MAX_FIELD_NAME_LEN>,
 
     /// Optional user-friendly description of this variant.
-    description: Option<String<MAX_FIELD_DESCRIPTION_LEN>>,
+    description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
 }
 
 impl EnumVariantDescriptor {
@@ -138,8 +157,8 @@ impl EnumVariantDescriptor {
     #[must_use]
     pub const fn new(
         value: u8,
-        name: String<MAX_FIELD_NAME_LEN>,
-        description: Option<String<MAX_FIELD_DESCRIPTION_LEN>>,
+        name: Text<MAX_FIELD_NAME_LEN>,
+        description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
     ) -> Self {
         Self {
             value,
@@ -518,6 +537,14 @@ mod test {
         )
     }
 
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn types_stay_small_with_alloc_storage() {
+        assert!(core::mem::size_of::<FieldDescriptor>() <= 128);
+        assert!(core::mem::size_of::<EffectManifest>() <= 256);
+    }
+
+    #[cfg(not(feature = "alloc"))]
     #[test]
     fn types_have_known_size() {
         assert_eq!(core::mem::size_of::<EnumVariantDescriptor>(), 128);

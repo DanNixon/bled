@@ -8,6 +8,7 @@ license = "MIT"
 unused_crate_dependencies = "deny"
 
 [features]
+alloc = ["serde/alloc"]
 defmt = [
   "dep:defmt",
   "embedded-graphics/defmt",
