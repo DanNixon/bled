@@ -1,173 +1,3 @@
-use crate::{NameString, config::MAX_NAME_LEN};
-use getset::Getters;
-use serde::{Deserialize, Serialize};
-
-#[cfg(feature = "alloc")]
-mod storage {
-    /// Growable list used for decoded manifest descriptors; the capacity is ignored.
-    pub type List<T, const N: usize> = alloc::vec::Vec<T>;
-
-    /// Owned text used for decoded manifest names; the capacity is ignored.
-    pub type Text<const N: usize> = alloc::string::String;
-}
-
-#[cfg(not(feature = "alloc"))]
-mod storage {
-    /// Fixed-capacity list used for decoded manifest descriptors.
-    pub type List<T, const N: usize> = heapless::Vec<T, N>;
-
-    /// Fixed-capacity text used for decoded manifest names.
-    pub type Text<const N: usize> = heapless::String<N>;
-}
-
-use storage::{List, Text};
-
-/// Maximum number of command descriptors in an effect manifest.
-pub const MAX_COMMAND_DESCRIPTORS: usize = 16;
-
-/// Maximum number of parameter descriptors in an effect manifest.
-pub const MAX_PARAMETER_DESCRIPTORS: usize = 32;
-
-/// Maximum number of enum variants in a single field descriptor.
-pub const MAX_ENUM_VARIANTS: usize = 16;
-
-/// Maximum byte length of a field or enum variant name in an effect manifest.
-pub const MAX_FIELD_NAME_LEN: usize = 32;
-
-/// Maximum byte length of a field or enum variant description in an effect manifest.
-pub const MAX_FIELD_DESCRIPTION_LEN: usize = 64;
-
-/// Description of an effect.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
-#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
-#[getset(get = "pub")]
-pub struct EffectManifest {
-    /// Human-readable effect name.
-    name: NameString,
-
-    /// Descriptors for the commands supported by this effect.
-    command_descriptors: List<FieldDescriptor, MAX_COMMAND_DESCRIPTORS>,
-
-    /// Descriptors for the parameters supported by this effect.
-    parameter_descriptors: List<FieldDescriptor, MAX_PARAMETER_DESCRIPTORS>,
-}
-
-impl EffectManifest {
-    /// Create a new effect manifest.
-    #[must_use]
-    pub const fn new(
-        name: NameString,
-        command_descriptors: List<FieldDescriptor, MAX_COMMAND_DESCRIPTORS>,
-        parameter_descriptors: List<FieldDescriptor, MAX_PARAMETER_DESCRIPTORS>,
-    ) -> Self {
-        Self {
-            name,
-            command_descriptors,
-            parameter_descriptors,
-        }
-    }
-}
-
-/// Describes a typed command or parameter field in an effect's buffer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
-#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
-#[getset(get = "pub")]
-pub struct FieldDescriptor {
-    /// Optional human-readable field name.
-    name: Option<Text<MAX_FIELD_NAME_LEN>>,
-
-    /// Optional user-friendly description of the field.
-    description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
-
-    /// Zero-based bit offset of the field within its buffer.
-    bit_offset: u16,
-
-    /// Value type of the field.
-    ty: FieldType,
-}
-
-impl FieldDescriptor {
-    /// Create a new field descriptor.
-    #[must_use]
-    pub const fn new(
-        name: Option<Text<MAX_FIELD_NAME_LEN>>,
-        description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
-        bit_offset: u16,
-        ty: FieldType,
-    ) -> Self {
-        Self {
-            name,
-            description,
-            bit_offset,
-            ty,
-        }
-    }
-}
-
-/// Supported value types for effect command and parameter fields.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
-pub enum FieldType {
-    /// Single-bit boolean flag.
-    Bool,
-    /// Unsigned 8-bit integer.
-    U8,
-    /// Signed 8-bit integer.
-    I8,
-    /// Unsigned 16-bit little-endian integer.
-    U16,
-    /// Signed 16-bit little-endian integer.
-    I16,
-    /// Unsigned 32-bit little-endian integer.
-    U32,
-    /// Signed 32-bit little-endian integer.
-    I32,
-    /// 32-bit little-endian IEEE 754 floating-point number.
-    F32,
-    /// 24-bit RGB colour (`[r, g, b]`).
-    Rgb8,
-    /// NUL-terminated/padded UTF-8 string up to `max_bytes` bytes.
-    Utf8 { max_bytes: u16 },
-    /// Fixed-length raw byte array.
-    Bytes { len: u16 },
-    /// Unsigned 8-bit enumeration with named variants.
-    Enum {
-        variants: List<EnumVariantDescriptor, MAX_ENUM_VARIANTS>,
-    },
-}
-
-/// Describes a single variant of an [`FieldType::Enum`] field.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
-#[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
-#[getset(get = "pub")]
-pub struct EnumVariantDescriptor {
-    /// Raw byte value stored in the buffer for this variant.
-    value: u8,
-
-    /// Human-readable variant name.
-    name: Text<MAX_FIELD_NAME_LEN>,
-
-    /// Optional user-friendly description of this variant.
-    description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
-}
-
-impl EnumVariantDescriptor {
-    /// Create a new enum variant descriptor.
-    #[must_use]
-    pub const fn new(
-        value: u8,
-        name: Text<MAX_FIELD_NAME_LEN>,
-        description: Option<Text<MAX_FIELD_DESCRIPTION_LEN>>,
-    ) -> Self {
-        Self {
-            value,
-            name,
-            description,
-        }
-    }
-}
-
 /// Compile-time enum variant definition used to build a [`ManifestDef`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnumVariantDef<'a> {
@@ -192,19 +22,6 @@ impl<'a> EnumVariantDef<'a> {
     pub const fn with_description(mut self, description: &'a str) -> Self {
         self.description = Some(description);
         self
-    }
-
-    const fn validate(&self) {
-        assert!(
-            self.name.len() <= MAX_FIELD_NAME_LEN,
-            "enum variant name exceeds MAX_FIELD_NAME_LEN"
-        );
-        if let Some(desc) = self.description {
-            assert!(
-                desc.len() <= MAX_FIELD_DESCRIPTION_LEN,
-                "enum variant description exceeds MAX_FIELD_DESCRIPTION_LEN"
-            );
-        }
     }
 }
 
@@ -256,20 +73,6 @@ impl FieldTypeDef<'_> {
             Self::Bytes { len } => *len as usize * 8,
         }
     }
-
-    const fn validate(&self) {
-        if let Self::Enum { variants } = self {
-            assert!(
-                variants.len() <= MAX_ENUM_VARIANTS,
-                "enum variant count exceeds MAX_ENUM_VARIANTS"
-            );
-            let mut i = 0;
-            while i < variants.len() {
-                variants[i].validate();
-                i += 1;
-            }
-        }
-    }
 }
 
 /// Compile-time field descriptor used to build a [`ManifestDef`].
@@ -286,22 +89,6 @@ impl FieldDef<'_> {
     #[must_use]
     pub const fn bit_end(&self) -> usize {
         self.bit_offset as usize + self.ty.bit_len()
-    }
-
-    const fn validate(&self) {
-        if let Some(name) = self.name {
-            assert!(
-                name.len() <= MAX_FIELD_NAME_LEN,
-                "field name exceeds MAX_FIELD_NAME_LEN"
-            );
-        }
-        if let Some(desc) = self.description {
-            assert!(
-                desc.len() <= MAX_FIELD_DESCRIPTION_LEN,
-                "field description exceeds MAX_FIELD_DESCRIPTION_LEN"
-            );
-        }
-        self.ty.validate();
     }
 }
 
@@ -350,36 +137,9 @@ impl<'a> ManifestDef<'a> {
         buffer_bytes(self.parameters)
     }
 
-    const fn validate(&self) {
-        assert!(
-            self.name.len() <= MAX_NAME_LEN,
-            "effect manifest name exceeds MAX_NAME_LEN"
-        );
-        assert!(
-            self.commands.len() <= MAX_COMMAND_DESCRIPTORS,
-            "command descriptor count exceeds MAX_COMMAND_DESCRIPTORS"
-        );
-        assert!(
-            self.parameters.len() <= MAX_PARAMETER_DESCRIPTORS,
-            "parameter descriptor count exceeds MAX_PARAMETER_DESCRIPTORS"
-        );
-
-        let mut i = 0;
-        while i < self.commands.len() {
-            self.commands[i].validate();
-            i += 1;
-        }
-        let mut j = 0;
-        while j < self.parameters.len() {
-            self.parameters[j].validate();
-            j += 1;
-        }
-    }
-
     /// Compute the exact Postcard-encoded byte length of this manifest.
     #[must_use]
     pub const fn encoded_len(&self) -> usize {
-        self.validate();
         let mut encoder = ConstEncoder::counting();
         encoder.encode_manifest(self);
         encoder.pos
@@ -390,7 +150,6 @@ impl<'a> ManifestDef<'a> {
     /// `N` must equal [`Self::encoded_len`].
     #[must_use]
     pub const fn encode_postcard<const N: usize>(&self) -> [u8; N] {
-        self.validate();
         let mut buf = [0u8; N];
         let mut encoder = ConstEncoder::writing(&mut buf);
         encoder.encode_manifest(self);
@@ -536,10 +295,148 @@ impl<'a> ConstEncoder<'a> {
     }
 }
 
+#[cfg(feature = "alloc")]
+mod dynamic_size_types {
+    use alloc::{string::String, vec::Vec};
+    use getset::Getters;
+    use serde::{Deserialize, Serialize};
+
+    /// Description of an effect.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
+    #[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
+    #[getset(get = "pub")]
+    pub struct EffectManifest {
+        /// Human-readable effect name.
+        name: String,
+
+        /// Descriptors for the commands supported by this effect.
+        command_descriptors: Vec<FieldDescriptor>,
+
+        /// Descriptors for the parameters supported by this effect.
+        parameter_descriptors: Vec<FieldDescriptor>,
+    }
+
+    impl EffectManifest {
+        /// Create a new effect manifest.
+        #[must_use]
+        pub const fn new(
+            name: String,
+            command_descriptors: Vec<FieldDescriptor>,
+            parameter_descriptors: Vec<FieldDescriptor>,
+        ) -> Self {
+            Self {
+                name,
+                command_descriptors,
+                parameter_descriptors,
+            }
+        }
+    }
+
+    /// Describes a typed command or parameter field in an effect's buffer.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
+    #[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
+    #[getset(get = "pub")]
+    pub struct FieldDescriptor {
+        /// Optional human-readable field name.
+        name: Option<String>,
+
+        /// Optional user-friendly description of the field.
+        description: Option<String>,
+
+        /// Zero-based bit offset of the field within its buffer.
+        bit_offset: u16,
+
+        /// Value type of the field.
+        ty: FieldType,
+    }
+
+    impl FieldDescriptor {
+        /// Create a new field descriptor.
+        #[must_use]
+        pub const fn new(
+            name: Option<String>,
+            description: Option<String>,
+            bit_offset: u16,
+            ty: FieldType,
+        ) -> Self {
+            Self {
+                name,
+                description,
+                bit_offset,
+                ty,
+            }
+        }
+    }
+
+    /// Supported value types for effect command and parameter fields.
+    #[allow(clippy::large_enum_variant)]
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
+    pub enum FieldType {
+        /// Single-bit boolean flag.
+        Bool,
+        /// Unsigned 8-bit integer.
+        U8,
+        /// Signed 8-bit integer.
+        I8,
+        /// Unsigned 16-bit little-endian integer.
+        U16,
+        /// Signed 16-bit little-endian integer.
+        I16,
+        /// Unsigned 32-bit little-endian integer.
+        U32,
+        /// Signed 32-bit little-endian integer.
+        I32,
+        /// 32-bit little-endian IEEE 754 floating-point number.
+        F32,
+        /// 24-bit RGB colour (`[r, g, b]`).
+        Rgb8,
+        /// NUL-terminated/padded UTF-8 string up to `max_bytes` bytes.
+        Utf8 { max_bytes: u16 },
+        /// Fixed-length raw byte array.
+        Bytes { len: u16 },
+        /// Unsigned 8-bit enumeration with named variants.
+        Enum {
+            variants: Vec<EnumVariantDescriptor>,
+        },
+    }
+
+    /// Describes a single variant of an [`FieldType::Enum`] field.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Getters)]
+    #[cfg_attr(all(feature = "defmt", not(feature = "alloc")), derive(defmt::Format))]
+    #[getset(get = "pub")]
+    pub struct EnumVariantDescriptor {
+        /// Raw byte value stored in the buffer for this variant.
+        value: u8,
+
+        /// Human-readable variant name.
+        name: String,
+
+        /// Optional user-friendly description of this variant.
+        description: Option<String>,
+    }
+
+    impl EnumVariantDescriptor {
+        /// Create a new enum variant descriptor.
+        #[must_use]
+        pub const fn new(value: u8, name: String, description: Option<String>) -> Self {
+            Self {
+                value,
+                name,
+                description,
+            }
+        }
+    }
+}
+
+#[cfg(feature = "alloc")]
+pub use dynamic_size_types::*;
+
 #[cfg(test)]
 mod test {
     use super::*;
 
+    #[cfg(feature = "alloc")]
     fn def_to_manifest(def: &ManifestDef<'_>) -> EffectManifest {
         fn convert_field(def: &FieldDef<'_>) -> FieldDescriptor {
             let ty = match def.ty {
@@ -640,21 +537,6 @@ mod test {
     }
 
     #[cfg(feature = "alloc")]
-    #[test]
-    fn types_stay_small_with_alloc_storage() {
-        assert!(core::mem::size_of::<FieldDescriptor>() <= 128);
-        assert!(core::mem::size_of::<EffectManifest>() <= 256);
-    }
-
-    #[cfg(not(feature = "alloc"))]
-    #[test]
-    fn types_have_known_size() {
-        assert_eq!(core::mem::size_of::<EnumVariantDescriptor>(), 128);
-        assert_eq!(core::mem::size_of::<FieldType>(), 2064);
-        assert_eq!(core::mem::size_of::<FieldDescriptor>(), 2200);
-        assert_eq!(core::mem::size_of::<EffectManifest>(), 105640);
-    }
-
     #[test]
     fn const_postcard_matches_serde_postcard_across_all_types() {
         const VARIANTS: &[EnumVariantDef<'static>] = &[
