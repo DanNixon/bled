@@ -2,20 +2,28 @@
 
 use bled_effect::guest::prelude::*;
 
+const CMD_DRAW: Field<bool> = Field::at_bit(0, 0)
+    .with_name("Draw")
+    .with_description("Set to paint the selected span");
+const CMD_FIXTURE: Field<u8> = Field::at_byte(1)
+    .with_name("Fixture")
+    .with_description("Zero-based target fixture index");
+const CMD_SPAN: Field<u8> = Field::at_byte(2)
+    .with_name("Span")
+    .with_description("Zero-based span index within the fixture");
+
+const PARAM_COLOUR: Field<RGB8> = Field::at_byte(0)
+    .with_name("Colour")
+    .with_description("RGB colour to paint onto the span");
+
 wasm_effect!(
-    br#"{
-        "name": "Span Painter",
-        "command_descriptors": [
-            { "name": "Draw", "start": 0, "end": 0 },
-            { "name": "Fixture", "start": 8, "end": 15 },
-            { "name": "Span", "start": 16, "end": 23 }
-        ],
-        "parameter_descriptors": [
-            { "name": "Red", "start": 0, "end": 7 },
-            { "name": "Green", "start": 8, "end": 15 },
-            { "name": "Blue", "start": 16, "end": 23 }
-        ]
-    }"#,
+    ManifestDef::new("Span Painter")
+        .commands(&[
+            CMD_DRAW.manifest(),
+            CMD_FIXTURE.manifest(),
+            CMD_SPAN.manifest(),
+        ])
+        .parameters(&[PARAM_COLOUR.manifest()]),
     SpanPainter,
     4096,
     3,
@@ -27,7 +35,9 @@ struct SpanPainter;
 impl Effect for SpanPainter {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
         // Set default colour to white
-        ctx.parameters_mut()[0..3].fill(255);
+        ctx.parameters_mut()
+            .set(&PARAM_COLOUR, RGB8::new(255, 255, 255))
+            .map_err(|_| ())?;
 
         Ok(Self)
     }
@@ -38,30 +48,34 @@ impl Effect for SpanPainter {
 
     fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
         let command = ctx.command();
-
-        if command[0] == 0 {
+        let Ok(draw) = command.get(&CMD_DRAW) else {
+            return StepResult::Error;
+        };
+        if !draw {
             return StepResult::Unchanged;
         }
 
-        let fixture_index = command[1] as usize;
-        let span_index = command[2] as usize;
-
-        let parameters = ctx.parameters();
-        let red = parameters[0];
-        let green = parameters[1];
-        let blue = parameters[2];
+        let Ok(fixture_index) = command.get(&CMD_FIXTURE) else {
+            return StepResult::Error;
+        };
+        let Ok(span_index) = command.get(&CMD_SPAN) else {
+            return StepResult::Error;
+        };
+        let Ok(colour) = ctx.parameters().get(&PARAM_COLOUR) else {
+            return StepResult::Error;
+        };
 
         let Some(pixel_range) = ctx
             .fixtures()
-            .span_pixel_range_at::<4>(fixture_index, span_index)
+            .span_pixel_range_at::<4>(fixture_index as usize, span_index as usize)
         else {
             return StepResult::Error;
         };
 
         ctx.frame_mut().pixels_mut()[pixel_range.start as usize..pixel_range.end as usize]
-            .fill(RGB8::new(red, green, blue));
+            .fill(colour);
 
-        ctx.command_mut()[0] = 0;
+        let _ = ctx.command_mut().set(&CMD_DRAW, false);
 
         StepResult::Changed
     }
