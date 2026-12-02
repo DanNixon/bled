@@ -3,7 +3,7 @@
 /// ABI version.
 /// The ABI version of the host and effect must match for the effect to be loaded.
 /// There are no backwards or future compatibility guarantees.
-pub const VERSION: i32 = 4;
+pub const VERSION: i32 = 5;
 
 /// Imports from the host to the guest.
 pub mod import {
