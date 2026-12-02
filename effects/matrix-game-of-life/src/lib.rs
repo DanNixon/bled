@@ -141,10 +141,10 @@ impl Effect for MatrixGameOfLife {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
         {
             let mut params = ctx.parameters_mut();
-            params.set(&PARAM_STEP_INTERVAL, 500).map_err(|_| ())?;
-            params.set(&PARAM_BRIGHTNESS_RED, 255).map_err(|_| ())?;
-            params.set(&PARAM_BRIGHTNESS_GREEN, 255).map_err(|_| ())?;
-            params.set(&PARAM_BRIGHTNESS_BLUE, 255).map_err(|_| ())?;
+            params.set(&PARAM_STEP_INTERVAL, 500).unwrap();
+            params.set(&PARAM_BRIGHTNESS_RED, 255).unwrap();
+            params.set(&PARAM_BRIGHTNESS_GREEN, 255).unwrap();
+            params.set(&PARAM_BRIGHTNESS_BLUE, 255).unwrap();
         }
 
         let mut rng = SmallRng::from_seed(ctx.entropy());
@@ -171,7 +171,7 @@ impl Effect for MatrixGameOfLife {
     }
 
     fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        let delay = ctx.parameters().get(&PARAM_STEP_INTERVAL).unwrap_or(500);
+        let delay = ctx.parameters().get(&PARAM_STEP_INTERVAL).unwrap();
         (delay as u32).max(1)
     }
 
@@ -203,17 +203,17 @@ impl Effect for MatrixGameOfLife {
 
         {
             let mut command = ctx.command_mut();
-            if command.get(&CMD_RESET_RED).unwrap_or(false) {
+            if command.get(&CMD_RESET_RED).unwrap() {
                 self.games[0].randomize(&mut self.rng, total_cells);
-                let _ = command.set(&CMD_RESET_RED, false);
+                command.set(&CMD_RESET_RED, false).unwrap();
             }
-            if command.get(&CMD_RESET_GREEN).unwrap_or(false) {
+            if command.get(&CMD_RESET_GREEN).unwrap() {
                 self.games[1].randomize(&mut self.rng, total_cells);
-                let _ = command.set(&CMD_RESET_GREEN, false);
+                command.set(&CMD_RESET_GREEN, false).unwrap();
             }
-            if command.get(&CMD_RESET_BLUE).unwrap_or(false) {
+            if command.get(&CMD_RESET_BLUE).unwrap() {
                 self.games[2].randomize(&mut self.rng, total_cells);
-                let _ = command.set(&CMD_RESET_BLUE, false);
+                command.set(&CMD_RESET_BLUE, false).unwrap();
             }
         }
 
@@ -224,15 +224,9 @@ impl Effect for MatrixGameOfLife {
         }
 
         let params = ctx.parameters();
-        let Ok(r_bright) = params.get(&PARAM_BRIGHTNESS_RED) else {
-            return StepResult::Error;
-        };
-        let Ok(g_bright) = params.get(&PARAM_BRIGHTNESS_GREEN) else {
-            return StepResult::Error;
-        };
-        let Ok(b_bright) = params.get(&PARAM_BRIGHTNESS_BLUE) else {
-            return StepResult::Error;
-        };
+        let r_bright = params.get(&PARAM_BRIGHTNESS_RED).unwrap();
+        let g_bright = params.get(&PARAM_BRIGHTNESS_GREEN).unwrap();
+        let b_bright = params.get(&PARAM_BRIGHTNESS_BLUE).unwrap();
 
         let fixtures = ctx.fixtures();
         let pixels = ctx.frame_mut().pixels_mut();

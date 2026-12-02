@@ -35,7 +35,7 @@ impl Effect for SpanPainter {
         // Set default colour to white
         ctx.parameters_mut()
             .set(&PARAM_COLOUR, RGB8::new(255, 255, 255))
-            .map_err(|_| ())?;
+            .unwrap();
 
         Ok(Self)
     }
@@ -46,22 +46,14 @@ impl Effect for SpanPainter {
 
     fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
         let command = ctx.command();
-        let Ok(draw) = command.get(&CMD_DRAW) else {
-            return StepResult::Error;
-        };
+        let draw = command.get(&CMD_DRAW).unwrap();
         if !draw {
             return StepResult::Unchanged;
         }
 
-        let Ok(fixture_index) = command.get(&CMD_FIXTURE) else {
-            return StepResult::Error;
-        };
-        let Ok(span_index) = command.get(&CMD_SPAN) else {
-            return StepResult::Error;
-        };
-        let Ok(colour) = ctx.parameters().get(&PARAM_COLOUR) else {
-            return StepResult::Error;
-        };
+        let fixture_index = command.get(&CMD_FIXTURE).unwrap();
+        let span_index = command.get(&CMD_SPAN).unwrap();
+        let colour = ctx.parameters().get(&PARAM_COLOUR).unwrap();
 
         let Some(pixel_range) = ctx
             .fixtures()
@@ -73,7 +65,7 @@ impl Effect for SpanPainter {
         ctx.frame_mut().pixels_mut()[pixel_range.start as usize..pixel_range.end as usize]
             .fill(colour);
 
-        let _ = ctx.command_mut().set(&CMD_DRAW, false);
+        ctx.command_mut().set(&CMD_DRAW, false).unwrap();
 
         StepResult::Changed
     }

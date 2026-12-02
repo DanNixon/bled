@@ -26,8 +26,8 @@ struct MatrixColourChase {
 impl Effect for MatrixColourChase {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
         let mut params = ctx.parameters_mut();
-        params.set(&PARAM_DELAY, 100).map_err(|_| ())?;
-        params.set(&PARAM_BRIGHTNESS, 0x0F).map_err(|_| ())?;
+        params.set(&PARAM_DELAY, 100).unwrap();
+        params.set(&PARAM_BRIGHTNESS, 0x0F).unwrap();
 
         Ok(Self {
             colour_index: 0,
@@ -38,13 +38,11 @@ impl Effect for MatrixColourChase {
     }
 
     fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        ctx.parameters().get(&PARAM_DELAY).unwrap_or(100) as u32
+        ctx.parameters().get(&PARAM_DELAY).unwrap() as u32
     }
 
     fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
-        let Ok(brightness) = ctx.parameters().get(&PARAM_BRIGHTNESS) else {
-            return StepResult::Error;
-        };
+        let brightness = ctx.parameters().get(&PARAM_BRIGHTNESS).unwrap();
         let colours = [
             RGB8::new(brightness, 0, 0),                   // Red
             RGB8::new(0, brightness, 0),                   // Green
