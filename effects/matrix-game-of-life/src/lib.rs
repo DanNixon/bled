@@ -6,25 +6,42 @@ use rand::{Rng, SeedableRng, rngs::SmallRng};
 const MAX_CELLS: usize = 4096;
 const BITSET_WORDS: usize = MAX_CELLS / 64;
 
-const FLAG_RESET_RED: u8 = 1 << 0;
-const FLAG_RESET_GREEN: u8 = 1 << 1;
-const FLAG_RESET_BLUE: u8 = 1 << 2;
+const CMD_RESET_RED: Field<bool> = Field::at_bit(0, 0)
+    .with_name("Reset Red")
+    .with_description("Randomize the red layer");
+const CMD_RESET_GREEN: Field<bool> = Field::at_bit(0, 1)
+    .with_name("Reset Green")
+    .with_description("Randomize the green layer");
+const CMD_RESET_BLUE: Field<bool> = Field::at_bit(0, 2)
+    .with_name("Reset Blue")
+    .with_description("Randomize the blue layer");
+
+const PARAM_STEP_INTERVAL: Field<u16> = Field::at_byte(0)
+    .with_name("Step Interval")
+    .with_description("Time between simulation steps in milliseconds");
+const PARAM_BRIGHTNESS_RED: Field<u8> = Field::at_byte(2)
+    .with_name("Brightness Red")
+    .with_description("Brightness of live red cells");
+const PARAM_BRIGHTNESS_GREEN: Field<u8> = Field::at_byte(3)
+    .with_name("Brightness Green")
+    .with_description("Brightness of live green cells");
+const PARAM_BRIGHTNESS_BLUE: Field<u8> = Field::at_byte(4)
+    .with_name("Brightness Blue")
+    .with_description("Brightness of live blue cells");
 
 wasm_effect!(
-    br#"{
-        "name": "Game of Life",
-        "command_descriptors": [
-            { "name": "Reset Red", "start": 0, "end": 0 },
-            { "name": "Reset Green", "start": 1, "end": 1 },
-            { "name": "Reset Blue", "start": 2, "end": 2 }
-        ],
-        "parameter_descriptors": [
-            { "name": "Step Interval", "start": 0, "end": 15 },
-            { "name": "Brightness Red", "start": 16, "end": 23 },
-            { "name": "Brightness Green", "start": 24, "end": 31 },
-            { "name": "Brightness Blue", "start": 32, "end": 39 }
-        ]
-    }"#,
+    ManifestDef::new("Game of Life")
+        .commands(&[
+            CMD_RESET_RED.manifest(),
+            CMD_RESET_GREEN.manifest(),
+            CMD_RESET_BLUE.manifest(),
+        ])
+        .parameters(&[
+            PARAM_STEP_INTERVAL.manifest(),
+            PARAM_BRIGHTNESS_RED.manifest(),
+            PARAM_BRIGHTNESS_GREEN.manifest(),
+            PARAM_BRIGHTNESS_BLUE.manifest(),
+        ]),
     MatrixGameOfLife,
     4096,
     1,
@@ -124,11 +141,13 @@ struct MatrixGameOfLife {
 
 impl Effect for MatrixGameOfLife {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
-        let delay_bytes = 500u16.to_le_bytes();
-        ctx.parameters_mut()[0..2].copy_from_slice(&delay_bytes);
-        ctx.parameters_mut()[2] = 255; // Red brightness
-        ctx.parameters_mut()[3] = 255; // Green brightness
-        ctx.parameters_mut()[4] = 255; // Blue brightness
+        {
+            let mut params = ctx.parameters_mut();
+            params.set(&PARAM_STEP_INTERVAL, 500).map_err(|_| ())?;
+            params.set(&PARAM_BRIGHTNESS_RED, 255).map_err(|_| ())?;
+            params.set(&PARAM_BRIGHTNESS_GREEN, 255).map_err(|_| ())?;
+            params.set(&PARAM_BRIGHTNESS_BLUE, 255).map_err(|_| ())?;
+        }
 
         let mut rng = SmallRng::from_seed(ctx.entropy());
         let mut games = [LifeGame::new(); 3];
@@ -154,8 +173,7 @@ impl Effect for MatrixGameOfLife {
     }
 
     fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        let delay_bytes = &ctx.parameters()[0..2];
-        let delay = u16::from_le_bytes(delay_bytes.try_into().unwrap());
+        let delay = ctx.parameters().get(&PARAM_STEP_INTERVAL).unwrap_or(500);
         (delay as u32).max(1)
     }
 
@@ -185,18 +203,20 @@ impl Effect for MatrixGameOfLife {
             return StepResult::Error;
         };
 
-        let command_byte = ctx.command().first().copied().unwrap_or(0);
-        if command_byte != 0 {
-            if command_byte & FLAG_RESET_RED != 0 {
+        {
+            let mut command = ctx.command_mut();
+            if command.get(&CMD_RESET_RED).unwrap_or(false) {
                 self.games[0].randomize(&mut self.rng, total_cells);
+                let _ = command.set(&CMD_RESET_RED, false);
             }
-            if command_byte & FLAG_RESET_GREEN != 0 {
+            if command.get(&CMD_RESET_GREEN).unwrap_or(false) {
                 self.games[1].randomize(&mut self.rng, total_cells);
+                let _ = command.set(&CMD_RESET_GREEN, false);
             }
-            if command_byte & FLAG_RESET_BLUE != 0 {
+            if command.get(&CMD_RESET_BLUE).unwrap_or(false) {
                 self.games[2].randomize(&mut self.rng, total_cells);
+                let _ = command.set(&CMD_RESET_BLUE, false);
             }
-            ctx.command_mut()[0] = 0;
         }
 
         let mut next_game = LifeGame::new();
@@ -205,9 +225,16 @@ impl Effect for MatrixGameOfLife {
             *game = next_game;
         }
 
-        let r_bright = ctx.parameters()[2];
-        let g_bright = ctx.parameters()[3];
-        let b_bright = ctx.parameters()[4];
+        let params = ctx.parameters();
+        let Ok(r_bright) = params.get(&PARAM_BRIGHTNESS_RED) else {
+            return StepResult::Error;
+        };
+        let Ok(g_bright) = params.get(&PARAM_BRIGHTNESS_GREEN) else {
+            return StepResult::Error;
+        };
+        let Ok(b_bright) = params.get(&PARAM_BRIGHTNESS_BLUE) else {
+            return StepResult::Error;
+        };
 
         let fixtures = ctx.fixtures();
         let pixels = ctx.frame_mut().pixels_mut();

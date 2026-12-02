@@ -2,16 +2,16 @@
 
 use bled_effect::guest::prelude::*;
 
+const PARAM_DELAY: Field<u16> = Field::at_byte(0)
+    .with_name("Delay")
+    .with_description("Time between colour steps in milliseconds");
+const PARAM_BRIGHTNESS: Field<u8> = Field::at_byte(2)
+    .with_name("Brightness")
+    .with_description("Maximum channel intensity");
+
 wasm_effect!(
-    br#"{
-        "name": "Span Col. Chase",
-        "command_descriptors": [
-        ],
-        "parameter_descriptors": [
-            { "name": "Delay", "start": 0, "end": 15 },
-            { "name": "Brightness", "start": 16, "end": 23 }
-        ]
-    }"#,
+    ManifestDef::new("Span Col. Chase")
+        .parameters(&[PARAM_DELAY.manifest(), PARAM_BRIGHTNESS.manifest(),]),
     SpanColourChase,
     4096,
     0,
@@ -25,9 +25,9 @@ struct SpanColourChase {
 
 impl Effect for SpanColourChase {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
-        let delay_bytes = 500u16.to_le_bytes();
-        ctx.parameters_mut()[0..2].copy_from_slice(&delay_bytes);
-        ctx.parameters_mut()[2] = 0x0F;
+        let mut params = ctx.parameters_mut();
+        params.set(&PARAM_DELAY, 500).map_err(|_| ())?;
+        params.set(&PARAM_BRIGHTNESS, 0x0F).map_err(|_| ())?;
 
         Ok(Self {
             span_index: 0,
@@ -36,13 +36,13 @@ impl Effect for SpanColourChase {
     }
 
     fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        let delay_bytes = &ctx.parameters()[0..2];
-        let delay = u16::from_le_bytes(delay_bytes.try_into().unwrap());
-        delay as u32
+        ctx.parameters().get(&PARAM_DELAY).unwrap_or(500) as u32
     }
 
     fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
-        let brightness = ctx.parameters()[2];
+        let Ok(brightness) = ctx.parameters().get(&PARAM_BRIGHTNESS) else {
+            return StepResult::Error;
+        };
         let colours = [
             (brightness, 0, 0),
             (0, brightness, 0),
