@@ -65,14 +65,19 @@ macro_rules! __bled_effect_entrypoint {
 
 /// Declare a BLED WASM effect.
 ///
-/// The manifest is embedded in the `bled.manifest` custom section. The effect
-/// type must implement [`Effect`](crate::guest::Effect).
+/// The manifest is Postcard-encoded at compile time and embedded in the
+/// `bled.manifest` custom section. The effect type must implement
+/// [`Effect`](crate::guest::Effect).
 #[macro_export]
 macro_rules! wasm_effect {
-    ($manifest_json:literal, $effect_type:ty, $max_pixel_count:expr, $command_bytes:expr, $parameter_bytes:expr) => {
+    ($manifest:expr, $effect_type:ty, $max_pixel_count:expr, $command_bytes:expr, $parameter_bytes:expr) => {
+        const __BLED_EFFECT_MANIFEST: $crate::bled_core::effect::ManifestDef<'static> = $manifest;
+        const __BLED_EFFECT_MANIFEST_LEN: usize = __BLED_EFFECT_MANIFEST.encoded_len();
+
         #[used]
         #[unsafe(link_section = "bled.manifest")]
-        static EFFECT_MANIFEST: [u8; $manifest_json.len()] = *$manifest_json;
+        static EFFECT_MANIFEST: [u8; __BLED_EFFECT_MANIFEST_LEN] =
+            __BLED_EFFECT_MANIFEST.encode_postcard();
 
         #[panic_handler]
         fn panic(_info: &core::panic::PanicInfo) -> ! {
