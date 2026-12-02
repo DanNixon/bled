@@ -73,10 +73,10 @@ pcb_ledge_x = 1.1;
 /* [Case Walls & Back Compartment] */
 
 // Side wall thickness around top/bottom/ends of the case (mm)
-wall_thickness = 2.4;
+wall_thickness = 2.0;
 
 // Back wall thickness (mm)
-back_wall_thickness = 2.0;
+back_wall_thickness = 1.0;
 
 // Internal depth of the back cavity behind the Badge PCB (Z < 0) for BLED Stamp & LiPo battery (mm).
 // BLED Stamp + USB-C / switches requires ~5.0 mm minimum; 8.0 mm fits a LiPo battery comfortably.
@@ -134,7 +134,7 @@ enable_usbc_cutout = true;
 usbc_center_y = 0.0;
 
 // Center of USB-C receptacle in Z relative to PCB back face (mm) (1.6mm stamp PCB + 1.6mm half-height)
-usbc_center_z = -3.2;
+usbc_center_z = -2.6;
 
 // Width (Y) of the USB-C receptacle through-cutout (mm)
 usbc_cutout_w = 9.6;
@@ -143,10 +143,10 @@ usbc_cutout_w = 9.6;
 usbc_cutout_h = 4.0;
 
 // Width (Y) of external USB-C cable overmould recess (mm)
-usbc_overmould_w = 14;
+usbc_overmould_w = 13.8;
 
 // Height (Z) of external USB-C cable overmould recess (mm)
-usbc_overmould_h = 8.0;
+usbc_overmould_h = 7.8;
 
 // Remaining wall thickness between the USB-C cable overmould recess and the PCB pocket (mm)
 usbc_wall_thickness = 1.0;
@@ -430,29 +430,6 @@ module case_back() {
                         );
                     }
                 }
-            }
-        }
-
-        // 8. Optional debossed button labels on the outer back face
-        if (enable_button_holes && enable_button_labels) {
-            top_labels    = ["PWR", "PRG", "RST"];
-            bottom_labels = ["A",   "B",   "C"];
-            label_depth   = 0.4;
-
-            for (i = [0 : 2]) {
-                // Top row labels (+Y)
-                translate([button_cols_x[i], button_row_y + 3.0, z_back_outer - 0.01])
-                    linear_extrude(height = label_depth + 0.01)
-                        mirror([1, 0, 0])
-                            rotate([0, 0, 90])
-                                text(top_labels[i], size = 1.6, halign = "left", valign = "center", font = "Liberation Sans:style=Bold");
-
-                // Bottom row labels (-Y)
-                translate([button_cols_x[i], -button_row_y - 3.0, z_back_outer - 0.01])
-                    linear_extrude(height = label_depth + 0.01)
-                        mirror([1, 0, 0])
-                            rotate([0, 0, 90])
-                                text(bottom_labels[i], size = 1.8, halign = "right", valign = "center", font = "Liberation Sans:style=Bold");
             }
         }
     }
