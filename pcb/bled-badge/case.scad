@@ -171,12 +171,12 @@ button_cols_x = [-59.5, -56.0, -52.5];
 button_row_y = 9.5;
 
 // Plunger dimensions (mm). The PCB-facing flange is captured between the switch and guide tip.
-button_shaft_d = 2.0;
+button_shaft_d = 2.2;
 button_flange_d = 3.0;
-button_flange_thickness = 0.5;
+button_flange_thickness = 0.6;
 button_shaft_protrusion = 1.0;
 // Nominal outward face of the tactile-switch envelope on the PCB (mm)
-button_switch_surface_z = -4.2;
+button_switch_surface_z = -3.2;
 // Rest clearance between the flange and switch; this is the available press travel (mm)
 button_flange_switch_clearance = 0.15;
 // Clearance between the flange and the retaining end of the guide sleeve (mm)
