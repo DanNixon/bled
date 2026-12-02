@@ -85,14 +85,123 @@ pre#log, pre.log-output {
 
 .effect-buffers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
   gap: 1rem;
   margin-top: 1rem;
 }
 
 .effect-buffers .code-editor {
-  min-height: 8rem;
-  margin-bottom: 0.5rem;
+  min-height: 6rem;
+  height: 7rem;
+  margin-top: 0.375rem;
+}
+
+.effect-raw-buffer {
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--code-bg);
+  padding: 0.375rem 0.625rem;
+}
+
+.effect-raw-buffer > summary {
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.effect-raw-buffer > summary:hover {
+  color: var(--text);
+}
+
+.effect-fields-table-wrap {
+  max-height: none;
+  overflow-x: auto;
+}
+
+.effect-fields-table td {
+  vertical-align: middle;
+}
+
+.effect-field-value-cell {
+  min-width: 11rem;
+}
+
+.effect-field-input {
+  width: 100%;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.effect-number-input {
+  max-width: 9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.effect-bytes-input,
+.effect-rgb-hex {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.effect-bool-control {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.effect-field-checkbox {
+  width: 1rem;
+  height: 1rem;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.effect-rgb-control {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.effect-color-picker {
+  width: 2rem;
+  height: 1.875rem;
+  padding: 0.125rem;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.effect-rgb-hex {
+  width: 6.25rem;
+  text-transform: uppercase;
+}
+
+.effect-utf8-control {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.effect-text-input {
+  min-width: 10rem;
+}
+
+.effect-byte-count {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.effect-byte-count.is-invalid {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.effect-field-input.is-invalid,
+.effect-buffers .code-editor.is-invalid {
+  border-color: var(--danger);
 }
 
 .effect-module-list {

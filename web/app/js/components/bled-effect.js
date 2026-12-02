@@ -1,6 +1,9 @@
 import { escapeHtml } from '../utils/formatters.js';
 import { log } from '../services/logger.js';
 
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder('utf-8', { fatal: false });
+
 const bytesToHex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(' ');
 
 function parseHex(text) {
@@ -10,6 +13,237 @@ function parseHex(text) {
     throw new Error('Enter hexadecimal bytes, for example: 01 02 ff.');
   }
   return Uint8Array.from(normalized.match(/.{2}/g), (byte) => Number.parseInt(byte, 16));
+}
+
+function rgbToHex(r, g, b) {
+  return `#${[r, g, b].map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function parseRgbHex(text, label = 'Colour') {
+  const cleaned = text.trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(cleaned)) {
+    throw new Error(`${label}: enter a 6-digit hex colour such as #ff6400.`);
+  }
+  return [
+    Number.parseInt(cleaned.slice(0, 2), 16),
+    Number.parseInt(cleaned.slice(2, 4), 16),
+    Number.parseInt(cleaned.slice(4, 6), 16),
+  ];
+}
+
+const INT_FIELD_SPECS = {
+  U8: {
+    bytes: 1,
+    min: 0,
+    max: 255,
+    read: (view, offset) => view.getUint8(offset),
+    write: (view, offset, value) => view.setUint8(offset, value),
+  },
+  I8: {
+    bytes: 1,
+    min: -128,
+    max: 127,
+    read: (view, offset) => view.getInt8(offset),
+    write: (view, offset, value) => view.setInt8(offset, value),
+  },
+  U16: {
+    bytes: 2,
+    min: 0,
+    max: 65535,
+    read: (view, offset) => view.getUint16(offset, true),
+    write: (view, offset, value) => view.setUint16(offset, value, true),
+  },
+  I16: {
+    bytes: 2,
+    min: -32768,
+    max: 32767,
+    read: (view, offset) => view.getInt16(offset, true),
+    write: (view, offset, value) => view.setInt16(offset, value, true),
+  },
+  U32: {
+    bytes: 4,
+    min: 0,
+    max: 4294967295,
+    read: (view, offset) => view.getUint32(offset, true),
+    write: (view, offset, value) => view.setUint32(offset, value, true),
+  },
+  I32: {
+    bytes: 4,
+    min: -2147483648,
+    max: 2147483647,
+    read: (view, offset) => view.getInt32(offset, true),
+    write: (view, offset, value) => view.setInt32(offset, value, true),
+  },
+};
+
+function fieldLabel(field, index) {
+  return field.name || `Field ${index + 1}`;
+}
+
+function getAlignedByteOffset(buffer, field, byteLength, label) {
+  const bitOffset = Number(field.bit_offset ?? 0);
+  if (bitOffset % 8 !== 0) {
+    throw new Error(`${label}: bit offset ${bitOffset} is not byte-aligned.`);
+  }
+  const byteOffset = bitOffset / 8;
+  if (byteOffset < 0 || byteOffset + byteLength > buffer.length) {
+    throw new Error(`${label}: field at byte ${byteOffset} (${byteLength} B) exceeds buffer length (${buffer.length} B).`);
+  }
+  return byteOffset;
+}
+
+function readFieldFromBuffer(buffer, field, index = 0) {
+  const label = fieldLabel(field, index);
+  const ty = field.ty;
+
+  if (ty === 'Bool') {
+    const bitOffset = Number(field.bit_offset ?? 0);
+    const byteIndex = Math.floor(bitOffset / 8);
+    const bitIndex = bitOffset % 8;
+    if (byteIndex < 0 || byteIndex >= buffer.length) {
+      throw new Error(`${label}: bit ${bitOffset} exceeds buffer length (${buffer.length} B).`);
+    }
+    return (buffer[byteIndex] & (1 << bitIndex)) !== 0;
+  }
+
+  if (typeof ty === 'string' && ty in INT_FIELD_SPECS) {
+    const spec = INT_FIELD_SPECS[ty];
+    const byteOffset = getAlignedByteOffset(buffer, field, spec.bytes, label);
+    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    return spec.read(view, byteOffset);
+  }
+
+  if (ty === 'F32') {
+    const byteOffset = getAlignedByteOffset(buffer, field, 4, label);
+    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    const raw = view.getFloat32(byteOffset, true);
+    return Number.isFinite(raw) ? Number(raw.toPrecision(7)) : raw;
+  }
+
+  if (ty === 'Rgb8') {
+    const byteOffset = getAlignedByteOffset(buffer, field, 3, label);
+    return rgbToHex(buffer[byteOffset], buffer[byteOffset + 1], buffer[byteOffset + 2]);
+  }
+
+  if (ty?.Utf8) {
+    const maxBytes = Number(ty.Utf8.max_bytes ?? 0);
+    const byteOffset = getAlignedByteOffset(buffer, field, maxBytes, label);
+    const slice = buffer.subarray(byteOffset, byteOffset + maxBytes);
+    const nulIndex = slice.indexOf(0);
+    const content = nulIndex === -1 ? slice : slice.subarray(0, nulIndex);
+    return textDecoder.decode(content);
+  }
+
+  if (ty?.Bytes) {
+    const len = Number(ty.Bytes.len ?? 0);
+    const byteOffset = getAlignedByteOffset(buffer, field, len, label);
+    return bytesToHex(buffer.subarray(byteOffset, byteOffset + len));
+  }
+
+  if (ty?.Enum) {
+    const byteOffset = getAlignedByteOffset(buffer, field, 1, label);
+    return buffer[byteOffset];
+  }
+
+  throw new Error(`${label}: unsupported field type.`);
+}
+
+function writeFieldToBuffer(buffer, field, rawValue, index = 0) {
+  const label = fieldLabel(field, index);
+  const ty = field.ty;
+
+  if (ty === 'Bool') {
+    const bitOffset = Number(field.bit_offset ?? 0);
+    const byteIndex = Math.floor(bitOffset / 8);
+    const bitIndex = bitOffset % 8;
+    if (byteIndex < 0 || byteIndex >= buffer.length) {
+      throw new Error(`${label}: bit ${bitOffset} exceeds buffer length (${buffer.length} B).`);
+    }
+    if (rawValue) {
+      buffer[byteIndex] |= 1 << bitIndex;
+    } else {
+      buffer[byteIndex] &= ~(1 << bitIndex);
+    }
+    return;
+  }
+
+  if (typeof ty === 'string' && ty in INT_FIELD_SPECS) {
+    const spec = INT_FIELD_SPECS[ty];
+    const byteOffset = getAlignedByteOffset(buffer, field, spec.bytes, label);
+    const text = String(rawValue ?? '').trim();
+    if (!text || !/^[+-]?\d+$/.test(text)) {
+      throw new Error(`${label}: enter a whole number between ${spec.min} and ${spec.max}.`);
+    }
+    const parsed = Number(text);
+    if (!Number.isSafeInteger(parsed) || parsed < spec.min || parsed > spec.max) {
+      throw new Error(`${label}: value must be between ${spec.min} and ${spec.max}.`);
+    }
+    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    spec.write(view, byteOffset, parsed);
+    return;
+  }
+
+  if (ty === 'F32') {
+    const byteOffset = getAlignedByteOffset(buffer, field, 4, label);
+    const text = String(rawValue ?? '').trim();
+    const parsed = Number(text);
+    if (!text || !Number.isFinite(parsed)) {
+      throw new Error(`${label}: enter a valid floating-point number.`);
+    }
+    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    view.setFloat32(byteOffset, parsed, true);
+    return;
+  }
+
+  if (ty === 'Rgb8') {
+    const byteOffset = getAlignedByteOffset(buffer, field, 3, label);
+    const [r, g, b] = parseRgbHex(String(rawValue ?? ''), label);
+    buffer[byteOffset] = r;
+    buffer[byteOffset + 1] = g;
+    buffer[byteOffset + 2] = b;
+    return;
+  }
+
+  if (ty?.Utf8) {
+    const maxBytes = Number(ty.Utf8.max_bytes ?? 0);
+    const byteOffset = getAlignedByteOffset(buffer, field, maxBytes, label);
+    const encoded = textEncoder.encode(String(rawValue ?? ''));
+    if (encoded.length > maxBytes) {
+      throw new Error(`${label}: text is ${encoded.length} UTF-8 bytes, maximum is ${maxBytes} bytes.`);
+    }
+    const slot = buffer.subarray(byteOffset, byteOffset + maxBytes);
+    slot.fill(0);
+    slot.set(encoded);
+    return;
+  }
+
+  if (ty?.Bytes) {
+    const len = Number(ty.Bytes.len ?? 0);
+    const byteOffset = getAlignedByteOffset(buffer, field, len, label);
+    let parsed;
+    try {
+      parsed = parseHex(String(rawValue ?? ''));
+    } catch (error) {
+      throw new Error(`${label}: ${error.message}`);
+    }
+    if (parsed.length !== len) {
+      throw new Error(`${label}: expected exactly ${len} byte(s), got ${parsed.length}.`);
+    }
+    buffer.set(parsed, byteOffset);
+    return;
+  }
+
+  if (ty?.Enum) {
+    const byteOffset = getAlignedByteOffset(buffer, field, 1, label);
+    const parsed = Number.parseInt(String(rawValue ?? ''), 10);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 255) {
+      throw new Error(`${label}: invalid enum value.`);
+    }
+    buffer[byteOffset] = parsed;
+    return;
+  }
+
+  throw new Error(`${label}: unsupported field type.`);
 }
 
 function joinPath(dir, name) {
@@ -64,8 +298,75 @@ function formatFieldDescription(field) {
   return parts.length ? parts.join('') : '—';
 }
 
+function renderFieldControl(kind, field, index) {
+  const label = fieldLabel(field, index);
+  const ty = field.ty;
+  const attrs = `data-buffer-kind="${escapeHtml(kind)}" data-field-index="${index}" aria-label="${escapeHtml(label)}"`;
+
+  if (ty === 'Bool') {
+    return `<label class="effect-bool-control"><input type="checkbox" class="effect-field-checkbox" ${attrs}></label>`;
+  }
+
+  if (typeof ty === 'string' && ty in INT_FIELD_SPECS) {
+    const spec = INT_FIELD_SPECS[ty];
+    return `<input type="number" class="effect-field-input effect-number-input" ${attrs} min="${spec.min}" max="${spec.max}" step="1">`;
+  }
+
+  if (ty === 'F32') {
+    return `<input type="number" class="effect-field-input effect-number-input" ${attrs} step="any">`;
+  }
+
+  if (ty === 'Rgb8') {
+    return `<div class="effect-rgb-control">
+      <input type="color" class="effect-color-picker" ${attrs} data-rgb-role="picker" value="#000000" aria-label="${escapeHtml(label)} colour picker">
+      <input type="text" class="effect-field-input effect-rgb-hex" ${attrs} data-rgb-role="hex" maxlength="7" spellcheck="false" value="#000000" placeholder="#rrggbb" aria-label="${escapeHtml(label)} hex colour">
+    </div>`;
+  }
+
+  if (ty?.Utf8) {
+    const maxBytes = Number(ty.Utf8.max_bytes ?? 0);
+    return `<div class="effect-utf8-control">
+      <input type="text" class="effect-field-input effect-text-input" ${attrs} spellcheck="false" placeholder="Up to ${maxBytes} B">
+      <span class="effect-byte-count" data-utf8-count="${escapeHtml(kind)}:${index}">0/${maxBytes} B</span>
+    </div>`;
+  }
+
+  if (ty?.Bytes) {
+    const len = Number(ty.Bytes.len ?? 0);
+    return `<input type="text" class="effect-field-input effect-bytes-input" ${attrs} spellcheck="false" placeholder="${len} hex byte(s)">`;
+  }
+
+  if (ty?.Enum) {
+    const variants = ty.Enum.variants ?? [];
+    const options = variants
+      .map((variant) => `<option value="${escapeHtml(String(variant.value))}">${escapeHtml(variant.name)} (${escapeHtml(String(variant.value))})</option>`)
+      .join('');
+    return `<select class="effect-field-input effect-select-input" ${attrs}>${options}</select>`;
+  }
+
+  return '—';
+}
+
 /** Selects a Wasm effect module and edits its ABI command and parameter buffers. */
 export class BledEffect extends HTMLElement {
+  constructor() {
+    super();
+    this._manifest = null;
+    this._lastEffectPath = null;
+    this._buffers = {
+      command: new Uint8Array(0),
+      parameters: new Uint8Array(0),
+    };
+    this._expectedLengths = {
+      command: null,
+      parameters: null,
+    };
+    this._fieldErrors = {
+      command: new Map(),
+      parameters: new Map(),
+    };
+  }
+
   set device(value) {
     this._device = value;
     if (this.isConnected && value) this.refresh();
@@ -110,7 +411,10 @@ export class BledEffect extends HTMLElement {
           <div class="form-group">
             <label for="effectCommand">Command buffer (<span data-role="command-length">—</span> bytes)</label>
             <div id="effectCommandDescription" class="card-subtitle" data-role="command-description">No command buffer description available.</div>
-            <textarea id="effectCommand" class="code-editor" spellcheck="false" aria-describedby="effectCommandDescription" placeholder="Hex bytes, e.g. 01 02 ff"></textarea>
+            <details class="effect-raw-buffer" data-role="command-raw-details">
+              <summary>Raw hex buffer</summary>
+              <textarea id="effectCommand" class="code-editor" spellcheck="false" aria-describedby="effectCommandDescription" placeholder="Hex bytes, e.g. 01 02 ff"></textarea>
+            </details>
             <div class="form-row">
               <button class="btn btn-secondary btn-sm" data-action="read-command">Read command buffer</button>
               <button class="btn btn-primary btn-sm" data-action="write-command">Write command buffer</button>
@@ -119,7 +423,10 @@ export class BledEffect extends HTMLElement {
           <div class="form-group">
             <label for="effectParameters">Parameter buffer (<span data-role="parameter-length">—</span> bytes)</label>
             <div id="effectParameterDescription" class="card-subtitle" data-role="parameter-description">No parameter buffer description available.</div>
-            <textarea id="effectParameters" class="code-editor" spellcheck="false" aria-describedby="effectParameterDescription" placeholder="Hex bytes, e.g. 01 02 ff"></textarea>
+            <details class="effect-raw-buffer" data-role="parameter-raw-details">
+              <summary>Raw hex buffer</summary>
+              <textarea id="effectParameters" class="code-editor" spellcheck="false" aria-describedby="effectParameterDescription" placeholder="Hex bytes, e.g. 01 02 ff"></textarea>
+            </details>
             <div class="form-row">
               <button class="btn btn-secondary btn-sm" data-action="read-parameters">Read parameter buffer</button>
               <button class="btn btn-primary btn-sm" data-action="write-parameters">Write parameter buffer</button>
@@ -132,6 +439,8 @@ export class BledEffect extends HTMLElement {
     this.directoryInput = this.querySelector('#effectDirectory');
     this.commandInput = this.querySelector('#effectCommand');
     this.parametersInput = this.querySelector('#effectParameters');
+    this.commandRawDetails = this.querySelector('[data-role="command-raw-details"]');
+    this.parameterRawDetails = this.querySelector('[data-role="parameter-raw-details"]');
     this.activeLabel = this.querySelector('[data-role="active"]');
     this.moduleList = this.querySelector('[data-role="module-list"]');
     this.commandLength = this.querySelector('[data-role="command-length"]');
@@ -155,30 +464,236 @@ export class BledEffect extends HTMLElement {
       operations[action]?.();
     });
 
+    const handleFieldEvent = (event) => {
+      const target = event.target;
+      if (target.dataset?.bufferKind && target.dataset?.fieldIndex != null) {
+        this._onFieldInput(target);
+      }
+    };
+    this.addEventListener('input', handleFieldEvent);
+    this.addEventListener('change', handleFieldEvent);
+
+    this.commandInput.addEventListener('input', () => this._onRawHexInput('command'));
+    this.parametersInput.addEventListener('input', () => this._onRawHexInput('parameters'));
+
     if (this.device) this.refresh();
   }
 
+  _descriptorsFor(kind) {
+    if (!this._manifest) return null;
+    return kind === 'command'
+      ? this._manifest.command_descriptors
+      : this._manifest.parameter_descriptors;
+  }
+
+  _descriptionContainerFor(kind) {
+    return kind === 'command' ? this.commandDescription : this.parameterDescription;
+  }
+
+  _rawInputFor(kind) {
+    return kind === 'command' ? this.commandInput : this.parametersInput;
+  }
+
+  _rawDetailsFor(kind) {
+    return kind === 'command' ? this.commandRawDetails : this.parameterRawDetails;
+  }
+
+  _setBufferState(kind, bytes, expectedLength = bytes.length) {
+    this._buffers[kind] = new Uint8Array(bytes);
+    this._expectedLengths[kind] = expectedLength;
+    const lengthLabel = kind === 'command' ? this.commandLength : this.parameterLength;
+    lengthLabel.textContent = String(expectedLength);
+    const rawInput = this._rawInputFor(kind);
+    rawInput.value = bytesToHex(this._buffers[kind]);
+    rawInput.classList.remove('is-invalid');
+    this._syncFieldsFromBuffer(kind);
+  }
+
+  _updateRawDetailsOpenState(effectChanged) {
+    for (const kind of ['command', 'parameters']) {
+      const descriptors = this._descriptorsFor(kind);
+      const hasDescriptors = Boolean(descriptors?.length);
+      const expected = this._expectedLengths[kind] ?? 0;
+      const details = this._rawDetailsFor(kind);
+      if (!details) continue;
+      if (!this._manifest && expected > 0) {
+        details.open = true;
+      } else if (effectChanged) {
+        details.open = !hasDescriptors && expected > 0;
+      }
+    }
+  }
+
+  _syncFieldsFromBuffer(kind) {
+    const descriptors = this._descriptorsFor(kind);
+    const container = this._descriptionContainerFor(kind);
+    this._fieldErrors[kind].clear();
+    if (!descriptors?.length || !container) return;
+
+    const buffer = this._buffers[kind];
+    descriptors.forEach((field, index) => {
+      let value;
+      try {
+        value = readFieldFromBuffer(buffer, field, index);
+      } catch (_) {
+        return;
+      }
+
+      const controls = container.querySelectorAll(`[data-buffer-kind="${kind}"][data-field-index="${index}"]`);
+      controls.forEach((control) => {
+        control.classList.remove('is-invalid');
+        control.setCustomValidity?.('');
+      });
+
+      if (field.ty === 'Bool') {
+        const checkbox = controls[0];
+        if (checkbox) checkbox.checked = Boolean(value);
+      } else if (field.ty === 'Rgb8') {
+        const picker = container.querySelector(`[data-buffer-kind="${kind}"][data-field-index="${index}"][data-rgb-role="picker"]`);
+        const hexInput = container.querySelector(`[data-buffer-kind="${kind}"][data-field-index="${index}"][data-rgb-role="hex"]`);
+        if (picker) picker.value = value;
+        if (hexInput) hexInput.value = value.toUpperCase();
+      } else if (field.ty?.Utf8) {
+        const input = controls[0];
+        if (input) input.value = value;
+        const badge = container.querySelector(`[data-utf8-count="${kind}:${index}"]`);
+        if (badge) {
+          const byteLen = textEncoder.encode(value).length;
+          badge.textContent = `${byteLen}/${field.ty.Utf8.max_bytes} B`;
+          badge.classList.remove('is-invalid');
+        }
+      } else if (field.ty?.Enum) {
+        const select = controls[0];
+        if (select) {
+          select.querySelectorAll('option[data-unknown="true"]').forEach((opt) => opt.remove());
+          const strVal = String(value);
+          const hasVariant = Array.from(select.options).some((opt) => opt.value === strVal);
+          if (!hasVariant) {
+            const unknownOption = document.createElement('option');
+            unknownOption.value = strVal;
+            unknownOption.dataset.unknown = 'true';
+            unknownOption.textContent = `Unknown (${strVal})`;
+            select.prepend(unknownOption);
+          }
+          select.value = strVal;
+        }
+      } else {
+        const input = controls[0];
+        if (input) input.value = String(value);
+      }
+    });
+  }
+
+  _onFieldInput(target) {
+    const kind = target.dataset.bufferKind;
+    const index = Number(target.dataset.fieldIndex);
+    const descriptors = this._descriptorsFor(kind);
+    const field = descriptors?.[index];
+    if (!field) return;
+
+    const container = this._descriptionContainerFor(kind);
+    const buffer = this._buffers[kind];
+    let rawValue;
+
+    if (field.ty === 'Bool') {
+      rawValue = target.checked;
+    } else if (field.ty === 'Rgb8') {
+      const picker = container.querySelector(`[data-buffer-kind="${kind}"][data-field-index="${index}"][data-rgb-role="picker"]`);
+      const hexInput = container.querySelector(`[data-buffer-kind="${kind}"][data-field-index="${index}"][data-rgb-role="hex"]`);
+      if (target.dataset.rgbRole === 'picker') {
+        rawValue = target.value;
+        if (hexInput) {
+          hexInput.value = target.value.toUpperCase();
+          hexInput.classList.remove('is-invalid');
+          hexInput.setCustomValidity?.('');
+        }
+      } else {
+        rawValue = target.value;
+        const cleaned = rawValue.trim().replace(/^#/, '');
+        if (/^[0-9a-f]{6}$/i.test(cleaned) && picker) {
+          picker.value = `#${cleaned.toLowerCase()}`;
+        }
+      }
+    } else if (field.ty?.Utf8) {
+      rawValue = target.value;
+      const badge = container.querySelector(`[data-utf8-count="${kind}:${index}"]`);
+      if (badge) {
+        const byteLen = textEncoder.encode(rawValue).length;
+        const maxBytes = Number(field.ty.Utf8.max_bytes ?? 0);
+        badge.textContent = `${byteLen}/${maxBytes} B`;
+        badge.classList.toggle('is-invalid', byteLen > maxBytes);
+      }
+    } else {
+      rawValue = target.value;
+    }
+
+    try {
+      writeFieldToBuffer(buffer, field, rawValue, index);
+      this._fieldErrors[kind].delete(index);
+      target.classList.remove('is-invalid');
+      target.setCustomValidity?.('');
+      const rawInput = this._rawInputFor(kind);
+      rawInput.value = bytesToHex(buffer);
+      rawInput.classList.remove('is-invalid');
+    } catch (error) {
+      this._fieldErrors[kind].set(index, error.message);
+      target.classList.add('is-invalid');
+      target.setCustomValidity?.(error.message);
+    }
+  }
+
+  _onRawHexInput(kind) {
+    const rawInput = this._rawInputFor(kind);
+    const expected = this._expectedLengths[kind];
+    try {
+      const bytes = parseHex(rawInput.value);
+      if (expected != null && bytes.length !== expected) {
+        rawInput.classList.add('is-invalid');
+        return;
+      }
+      rawInput.classList.remove('is-invalid');
+      this._buffers[kind] = bytes;
+      this._syncFieldsFromBuffer(kind);
+    } catch (_) {
+      rawInput.classList.add('is-invalid');
+    }
+  }
+
   renderManifest(manifest = null) {
-    const renderDescriptors = (element, descriptors, kind) => {
+    this._manifest = manifest;
+    const renderDescriptors = (element, descriptors, kind, label) => {
+      this._fieldErrors[kind].clear();
       if (!descriptors?.length) {
         element.textContent = manifest
-          ? `This effect declares no ${kind} fields.`
-          : `No ${kind} buffer description available.`;
+          ? `This effect declares no ${label} fields.`
+          : `No ${label} buffer description available.`;
         return;
       }
       element.innerHTML = `
-        <table class="dir-table">
-          <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Offset</th><th scope="col">Description</th></tr></thead>
-          <tbody>${descriptors.map((field) => `<tr>
-            <td>${escapeHtml(field.name ?? '(unnamed)')}</td>
-            <td>${escapeHtml(formatFieldType(field.ty))}</td>
-            <td>${escapeHtml(formatFieldOffset(field))}</td>
-            <td>${formatFieldDescription(field)}</td>
-          </tr>`).join('')}</tbody>
-        </table>`;
+        <div class="dir-table-wrap effect-fields-table-wrap">
+          <table class="dir-table effect-fields-table">
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Value</th>
+                <th scope="col">Type</th>
+                <th scope="col">Offset</th>
+                <th scope="col">Description</th>
+              </tr>
+            </thead>
+            <tbody>${descriptors.map((field, index) => `<tr>
+              <td>${escapeHtml(field.name ?? '(unnamed)')}</td>
+              <td class="effect-field-value-cell">${renderFieldControl(kind, field, index)}</td>
+              <td>${escapeHtml(formatFieldType(field.ty))}</td>
+              <td>${escapeHtml(formatFieldOffset(field))}</td>
+              <td>${formatFieldDescription(field)}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        </div>`;
+      this._syncFieldsFromBuffer(kind);
     };
-    renderDescriptors(this.commandDescription, manifest?.command_descriptors, 'command');
-    renderDescriptors(this.parameterDescription, manifest?.parameter_descriptors, 'parameter');
+    renderDescriptors(this.commandDescription, manifest?.command_descriptors, 'command', 'command');
+    renderDescriptors(this.parameterDescription, manifest?.parameter_descriptors, 'parameters', 'parameter');
   }
 
   async refresh() {
@@ -186,13 +701,23 @@ export class BledEffect extends HTMLElement {
     this.renderManifest();
     try {
       const path = await this.device.readActiveEffect();
+      const effectChanged = path !== this._lastEffectPath;
+      this._lastEffectPath = path;
       this.pathInput.value = path;
       this.activeLabel.textContent = path ? `Active: ${path}` : 'No active effect loaded.';
       if (!path) {
+        this._buffers.command = new Uint8Array(0);
+        this._buffers.parameters = new Uint8Array(0);
+        this._expectedLengths.command = null;
+        this._expectedLengths.parameters = null;
         this.commandLength.textContent = '—';
         this.parameterLength.textContent = '—';
         this.commandInput.value = '';
         this.parametersInput.value = '';
+        this.commandInput.classList.remove('is-invalid');
+        this.parametersInput.classList.remove('is-invalid');
+        this.commandRawDetails.open = false;
+        this.parameterRawDetails.open = false;
         return;
       }
 
@@ -200,10 +725,8 @@ export class BledEffect extends HTMLElement {
       const command = await this.device.readEffectCommand();
       const parameterLength = await this.device.readEffectParameterLength();
       const parameters = await this.device.readEffectParameters();
-      this.commandLength.textContent = String(commandLength);
-      this.parameterLength.textContent = String(parameterLength);
-      this.commandInput.value = bytesToHex(command);
-      this.parametersInput.value = bytesToHex(parameters);
+      this._setBufferState('command', command, commandLength);
+      this._setBufferState('parameters', parameters, parameterLength);
 
       // A missing or malformed manifest must not prevent raw buffer editing.
       try {
@@ -213,6 +736,7 @@ export class BledEffect extends HTMLElement {
       } catch (error) {
         log(`Could not read effect manifest: ${error.message}`, 'error');
       }
+      this._updateRawDetailsOpenState(effectChanged);
     } catch (error) {
       log(`Could not refresh effect state: ${error.message}`, 'error');
     }
@@ -271,14 +795,12 @@ export class BledEffect extends HTMLElement {
       if (kind === 'command') {
         const length = await this.device.readEffectCommandLength();
         const bytes = await this.device.readEffectCommand();
-        this.commandLength.textContent = String(length);
-        this.commandInput.value = bytesToHex(bytes);
+        this._setBufferState('command', bytes, length);
         log(`Read ${bytes.length} command byte(s).`, 'success');
       } else {
         const length = await this.device.readEffectParameterLength();
         const bytes = await this.device.readEffectParameters();
-        this.parameterLength.textContent = String(length);
-        this.parametersInput.value = bytesToHex(bytes);
+        this._setBufferState('parameters', bytes, length);
         log(`Read ${bytes.length} parameter byte(s).`, 'success');
       }
     } catch (error) {
@@ -287,9 +809,13 @@ export class BledEffect extends HTMLElement {
   }
 
   async writeBuffer(kind) {
-    const input = kind === 'command' ? this.commandInput : this.parametersInput;
-    const expected = Number((kind === 'command' ? this.commandLength : this.parameterLength).textContent);
+    const input = this._rawInputFor(kind);
+    const expected = this._expectedLengths[kind] ?? Number((kind === 'command' ? this.commandLength : this.parameterLength).textContent);
     try {
+      if (this._fieldErrors[kind]?.size > 0) {
+        const firstError = this._fieldErrors[kind].values().next().value;
+        throw new Error(firstError);
+      }
       const bytes = parseHex(input.value);
       if (!Number.isInteger(expected) || bytes.length !== expected) {
         throw new Error(`This effect requires exactly ${expected} byte(s).`);
