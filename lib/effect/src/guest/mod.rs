@@ -52,8 +52,11 @@ pub mod prelude {
     pub use super::{Context, Effect, Frame};
     pub use crate::wasm_effect;
     pub use bled_core::{
-        RGB8,
+        RGB8, buffer_enum,
         config::{Fixtures, MAX_FIXTURE_COUNT, Matrix2d, PixelLayout, Point, Size},
-        effect::abi::export::StepResult,
+        effect::{
+            BufferEnum, BufferError, BufferValue, Bytes, Enum, EnumVariantDef, Field, ManifestDef,
+            TypedBuffer, TypedBufferMut, Utf8, abi::export::StepResult,
+        },
     };
 }

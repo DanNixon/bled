@@ -1,5 +1,8 @@
 use super::Frame;
-use bled_core::config::Fixtures;
+use bled_core::{
+    config::Fixtures,
+    effect::{TypedBuffer, TypedBufferMut},
+};
 
 /// Buffers and state made available to an effect while it runs.
 pub struct Context<'a> {
@@ -40,23 +43,23 @@ impl<'a> Context<'a> {
     }
 
     /// Read the effect's command buffer.
-    pub fn command(&self) -> &[u8] {
-        self.command
+    pub fn command(&self) -> TypedBuffer<'_> {
+        TypedBuffer::new(self.command)
     }
 
     /// Mutate the effect's command buffer.
-    pub fn command_mut(&mut self) -> &mut [u8] {
-        self.command
+    pub fn command_mut(&mut self) -> TypedBufferMut<'_> {
+        TypedBufferMut::new(self.command)
     }
 
     /// Read the effect's parameter buffer.
-    pub fn parameters(&self) -> &[u8] {
-        self.parameters
+    pub fn parameters(&self) -> TypedBuffer<'_> {
+        TypedBuffer::new(self.parameters)
     }
 
     /// Mutate the effect's parameter buffer.
-    pub fn parameters_mut(&mut self) -> &mut [u8] {
-        self.parameters
+    pub fn parameters_mut(&mut self) -> TypedBufferMut<'_> {
+        TypedBufferMut::new(self.parameters)
     }
 
     /// Return 64 bits of entropy from the host.

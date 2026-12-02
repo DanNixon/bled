@@ -198,14 +198,16 @@ impl<E: Effect, const FRAME_BYTES: usize, const COMMAND_BYTES: usize, const PARA
 mod tests {
     use super::*;
     use bled_core::RGB8;
-    use bled_core::effect::abi::export::StepResult;
+    use bled_core::effect::{Field, abi::export::StepResult};
 
     struct TestEffect;
+
+    const TEST_PARAM: Field<u8> = Field::at_byte(0).with_name("Test");
 
     impl Effect for TestEffect {
         fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
             assert_eq!(ctx.fixtures().span_count(), 1);
-            ctx.parameters_mut()[0] = 7;
+            ctx.parameters_mut().set(&TEST_PARAM, 7).map_err(|_| ())?;
             Ok(Self)
         }
 
