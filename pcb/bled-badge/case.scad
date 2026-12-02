@@ -14,8 +14,8 @@
 
 /* [Render / Export Selection] */
 
-// Which part or view to generate: "assembly", "exploded", "print_plate", "front", "back"
-part = "print_plate"; // [assembly, exploded, print_plate, front, back]
+// Which part or view to generate: "assembly", "exploded", "print_plate", "front", "back", "button"
+part = "button"; // [assembly, exploded, print_plate, front, back, button]
 
 // Show imported `./fab/bled-badge.stl` and component envelopes in assembly views
 show_pcb = true;
@@ -173,6 +173,20 @@ button_cols_x = [-59.5, -56.0, -52.5];
 // Y offset of the two button rows relative to PCB origin (mm)
 button_row_y = 9.5;
 
+// Plunger dimensions (mm). The flange is captured between the back wall and the guide shoulder.
+button_shaft_d = 1.8;
+button_flange_d = 3.0;
+button_flange_thickness = 0.55;
+button_shaft_protrusion = 0.4;
+button_tip_z = -3.6;
+button_flange_back_clearance = 0.1;
+button_flange_front_clearance = 0.15;
+button_guide_recess_d = 3.3;
+button_guide_bore_d = 2.4;
+button_guide_outer_d = 4.2;
+button_guide_tip_z = -4.0;
+button_print_spacing = 8.0;
+
 /* [Resolution] */
 $fn = $preview ? 48 : 96;
 
@@ -329,13 +343,53 @@ module case_front() {
 // ============================================================================
 // Back Half Module (Rear Cavity + Clamping Rails + USB-C + Button Cutouts)
 // ============================================================================
+button_outer_z = z_back_outer - button_shaft_protrusion;
+button_flange_z = z_back_inner + button_flange_back_clearance;
+button_guide_shoulder_z = button_flange_z + button_flange_thickness + button_flange_front_clearance;
+
+// One separate-print plunger, modeled with its exterior end at local Z=0.
+module button_element() {
+    shaft_length = button_tip_z - button_outer_z;
+    flange_local_z = button_flange_z - button_outer_z;
+
+    union() {
+        cylinder(d = button_shaft_d, h = shaft_length);
+        translate([0, 0, flange_local_z])
+            cylinder(d = button_flange_d, h = button_flange_thickness);
+    }
+}
+
+// Back-shell guide sleeves have a wide shallow flange pocket followed by a close shaft bore.
+module button_guide_support(x, y) {
+    difference() {
+        translate([x, y, z_back_inner - 0.1])
+            cylinder(d = button_guide_outer_d, h = button_guide_tip_z - z_back_inner + 0.1);
+
+        translate([x, y, z_back_inner - 0.11])
+            cylinder(d = button_guide_recess_d, h = button_guide_shoulder_z - z_back_inner + 0.11);
+
+        translate([x, y, button_guide_shoulder_z - 0.01])
+            cylinder(d = button_guide_bore_d, h = button_guide_tip_z - button_guide_shoulder_z + 0.02);
+    }
+}
+
+module button_print_set() {
+    for (i = [0:2]) {
+        for (j = [0:1]) {
+            translate([i * button_print_spacing, j * button_print_spacing, 0])
+                button_element();
+        }
+    }
+}
+
 module case_back() {
     // Inner cavity XY span between the left/right screw boss bulkheads
     cavity_x_min = -pcb_length / 2 - pcb_xy_clearance;
     cavity_x_max =  pcb_length / 2 + pcb_xy_clearance;
     cavity_y_span = pocket_width - 2 * pcb_ledge_y;
 
-    difference() {
+    union() {
+      difference() {
         // Main back shell body from z_back_outer up to z_split (0.0)
         chamfered_outer_shell(
             case_length,
@@ -432,6 +486,13 @@ module case_back() {
                 }
             }
         }
+      }
+
+      // Reinforced guides support the plunger shafts and form the inner flange-retaining shoulders.
+      for (bx = button_cols_x) {
+          for (by = [-button_row_y, button_row_y])
+              button_guide_support(bx, by);
+      }
     }
 }
 
@@ -500,6 +561,11 @@ apply_section_cut() {
             case_front();
         color([0.25, 0.27, 0.30, 0.95])
             case_back();
+        color([0.9, 0.35, 0.2, 1.0])
+            for (bx = button_cols_x)
+                for (by = [-button_row_y, button_row_y])
+                    translate([bx, by, button_outer_z])
+                        button_element();
         if (show_pcb) {
             pcb_reference();
         }
@@ -510,6 +576,12 @@ apply_section_cut() {
         translate([0, 0, -exploded_distance])
             color([0.25, 0.27, 0.30, 0.95])
                 case_back();
+        translate([0, 0, -exploded_distance])
+            color([0.9, 0.35, 0.2, 1.0])
+                for (bx = button_cols_x)
+                    for (by = [-button_row_y, button_row_y])
+                        translate([bx, by, button_outer_z])
+                            button_element();
         if (show_pcb) {
             pcb_reference();
         }
@@ -522,6 +594,8 @@ apply_section_cut() {
         // Oriented flat back-down on the Z=0 print bed for support-free printing
         translate([0, 0, -z_back_outer])
             case_back();
+    } else if (part == "button") {
+        button_print_set();
     } else if (part == "print_plate") {
         // Both halves arranged side-by-side on the Z=0 build plate
         spacing_y = case_width / 2 + 5.0;
