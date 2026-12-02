@@ -16,6 +16,54 @@ function joinPath(dir, name) {
   return `${dir.replace(/\/+$/, '')}/${name.replace(/^\/+/, '')}` || `/${name}`;
 }
 
+function formatFieldType(ty) {
+  if (typeof ty === 'string') {
+    const names = {
+      Bool: 'Bool (1 bit)',
+      U8: 'u8',
+      I8: 'i8',
+      U16: 'u16',
+      I16: 'i16',
+      U32: 'u32',
+      I32: 'i32',
+      F32: 'f32',
+      Rgb8: 'RGB8 (3 bytes)',
+    };
+    return names[ty] ?? ty;
+  }
+  if (ty?.Utf8) return `UTF-8 (${ty.Utf8.max_bytes} B max)`;
+  if (ty?.Bytes) return `Bytes (${ty.Bytes.len} B)`;
+  if (ty?.Enum) return 'Enum (u8)';
+  return 'Unknown';
+}
+
+function formatFieldOffset(field) {
+  const bitOffset = Number(field.bit_offset ?? 0);
+  const byteOffset = Math.floor(bitOffset / 8);
+  const bitInByte = bitOffset % 8;
+  if (field.ty === 'Bool' || bitInByte !== 0) {
+    return `Byte ${byteOffset}, bit ${bitInByte}`;
+  }
+  return `Byte ${byteOffset}`;
+}
+
+function formatFieldDescription(field) {
+  const parts = [];
+  if (field.description) {
+    parts.push(escapeHtml(field.description));
+  }
+  if (field.ty?.Enum?.variants?.length) {
+    const variants = field.ty.Enum.variants
+      .map((variant) => {
+        const desc = variant.description ? ` — ${escapeHtml(variant.description)}` : '';
+        return `<code>${escapeHtml(String(variant.value))}</code>: ${escapeHtml(variant.name)}${desc}`;
+      })
+      .join('<br>');
+    parts.push(`<div>${variants}</div>`);
+  }
+  return parts.length ? parts.join('') : '—';
+}
+
 /** Selects a Wasm effect module and edits its ABI command and parameter buffers. */
 export class BledEffect extends HTMLElement {
   set device(value) {
@@ -119,13 +167,13 @@ export class BledEffect extends HTMLElement {
         return;
       }
       element.innerHTML = `
-        <p>Field positions are zero-based bit offsets; the end bit is inclusive.</p>
         <table class="dir-table">
-          <thead><tr><th scope="col">Field</th><th scope="col">Start bit</th><th scope="col">End bit</th></tr></thead>
+          <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Offset</th><th scope="col">Description</th></tr></thead>
           <tbody>${descriptors.map((field) => `<tr>
-            <td>${escapeHtml(field.name)}</td>
-            <td>${escapeHtml(String(field.start))}</td>
-            <td>${escapeHtml(String(field.end))}</td>
+            <td>${escapeHtml(field.name ?? '(unnamed)')}</td>
+            <td>${escapeHtml(formatFieldType(field.ty))}</td>
+            <td>${escapeHtml(formatFieldOffset(field))}</td>
+            <td>${formatFieldDescription(field)}</td>
           </tr>`).join('')}</tbody>
         </table>`;
     };
