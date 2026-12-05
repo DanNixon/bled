@@ -56,3 +56,18 @@ Hardware testing checklist:
   - Battery charging
   - Boost converter working (5V LED power)
 - BLE interface (if RM2 fitted)
+
+## Revision History
+
+### 2026-11-06
+
+Initial version.
+
+USB C port has incorrect footprint, so left side (nearest "BMS" LED) Vbus and GND pins must be disconnected.
+This can be done using a Dremel.
+
+USB C port is missing CC resistors, so once repaired, will only work with USB A-C cables.
+USB C-C cables will not supply power the board.
+
+Some resistors that were assembled as 0402 used an 0201 footprint.
+This ended up being fine, but obviously not correct.
