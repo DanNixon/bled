@@ -9,7 +9,7 @@ pub use context::Context;
 pub use frame::Frame;
 pub use runtime::Runtime;
 
-use bled_core::effect::abi::export::StepResult;
+use bled_core::effect::abi::export::RenderResult;
 use core::cell::UnsafeCell;
 
 /// The interface an effect implements to run inside the WASM guest.
@@ -21,11 +21,11 @@ pub trait Effect: Sized {
     #[allow(clippy::result_unit_err)]
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()>;
 
-    /// Return the desired interval until the next step, in milliseconds.
-    fn step_time(&self, ctx: &Context<'_>) -> u32;
+    /// Return the desired time for the frame resulting from the next render to be drawn, in milliseconds.
+    fn next_frame_time(&self, ctx: &Context<'_>) -> u32;
 
-    /// Advance the effect by one frame.
-    fn step(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> StepResult;
+    /// Render a frame of the effect.
+    fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult;
 }
 
 /// Single-threaded static state for a WASM guest.
@@ -56,7 +56,7 @@ pub mod prelude {
         config::{Fixtures, MAX_FIXTURE_COUNT, Matrix2d, PixelLayout, Point, Size},
         effect::{
             BufferEnum, BufferError, BufferValue, Bytes, Enum, EnumVariantDef, Field, ManifestDef,
-            TypedBuffer, TypedBufferMut, Utf8, abi::export::StepResult,
+            TypedBuffer, TypedBufferMut, Utf8, abi::export::RenderResult,
         },
     };
 }

@@ -19,6 +19,7 @@ wasm_effect!(
 struct SpanColourChase {
     span_index: usize,
     colour_index: usize,
+    last_timestamp_ms: Option<u32>,
 }
 
 impl Effect for SpanColourChase {
@@ -30,14 +31,19 @@ impl Effect for SpanColourChase {
         Ok(Self {
             span_index: 0,
             colour_index: 0,
+            last_timestamp_ms: None,
         })
     }
 
-    fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        ctx.parameters().get(&PARAM_DELAY).unwrap() as u32
+    fn next_frame_time(&self, ctx: &Context<'_>) -> u32 {
+        let delay = (ctx.parameters().get(&PARAM_DELAY).unwrap() as u32).max(1);
+        self.last_timestamp_ms
+            .map_or(0, |last| last.saturating_add(delay))
     }
 
-    fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
+    fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult {
+        self.last_timestamp_ms = Some(timestamp_ms);
+
         let brightness = ctx.parameters().get(&PARAM_BRIGHTNESS).unwrap();
         let colours = [
             (brightness, 0, 0),
@@ -52,15 +58,15 @@ impl Effect for SpanColourChase {
 
         let total_spans = ctx.fixtures().span_count();
         if total_spans == 0 {
-            return StepResult::Unchanged;
+            return RenderResult::Unchanged;
         }
 
         let target_span = self.span_index % total_spans;
         let Some((_, _, span)) = ctx.fixtures().span_at(target_span) else {
-            return StepResult::Error;
+            return RenderResult::Error;
         };
         let Some(pixel_range) = ctx.fixtures().span_pixel_range::<4>(span) else {
-            return StepResult::Error;
+            return RenderResult::Error;
         };
 
         let (red, green, blue) = colours[self.colour_index % colours.len()];
@@ -72,6 +78,6 @@ impl Effect for SpanColourChase {
             self.span_index = (self.span_index + 1) % total_spans;
         }
 
-        StepResult::Changed
+        RenderResult::Changed
     }
 }

@@ -135,6 +135,7 @@ fn matrix_cell_count(matrix: &Matrix2d) -> Option<usize> {
 struct MatrixGameOfLife {
     games: [LifeGame; 3],
     rng: SmallRng,
+    last_timestamp_ms: Option<u32>,
 }
 
 impl Effect for MatrixGameOfLife {
@@ -167,15 +168,22 @@ impl Effect for MatrixGameOfLife {
             game.randomize(&mut rng, total_cells);
         }
 
-        Ok(Self { games, rng })
+        Ok(Self {
+            games,
+            rng,
+            last_timestamp_ms: None,
+        })
     }
 
-    fn step_time(&self, ctx: &Context<'_>) -> u32 {
-        let delay = ctx.parameters().get(&PARAM_STEP_INTERVAL).unwrap();
-        (delay as u32).max(1)
+    fn next_frame_time(&self, ctx: &Context<'_>) -> u32 {
+        let delay = (ctx.parameters().get(&PARAM_STEP_INTERVAL).unwrap() as u32).max(1);
+        self.last_timestamp_ms
+            .map_or(0, |last| last.saturating_add(delay))
     }
 
-    fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
+    fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult {
+        self.last_timestamp_ms = Some(timestamp_ms);
+
         let first_matrix =
             ctx.fixtures()
                 .as_slice()
@@ -187,18 +195,18 @@ impl Effect for MatrixGameOfLife {
                 });
 
         let Some((target_fixture_idx, target_matrix)) = first_matrix else {
-            return StepResult::Unchanged;
+            return RenderResult::Unchanged;
         };
 
         let width = *target_matrix.width();
         let height = *target_matrix.height();
 
         if width == 0 || height == 0 {
-            return StepResult::Unchanged;
+            return RenderResult::Unchanged;
         }
 
         let Some(total_cells) = matrix_cell_count(&target_matrix) else {
-            return StepResult::Error;
+            return RenderResult::Error;
         };
 
         {
@@ -254,23 +262,23 @@ impl Effect for MatrixGameOfLife {
                 let Some(local_pixel_idx) =
                     target_matrix.pixel_index(Point::new(col as i32, row as i32))
                 else {
-                    return StepResult::Error;
+                    return RenderResult::Error;
                 };
 
                 let Some(global_pixel_idx) =
                     fixtures.fixture_pixel_index::<4>(target_fixture_idx, local_pixel_idx)
                 else {
-                    return StepResult::Error;
+                    return RenderResult::Error;
                 };
 
                 if global_pixel_idx >= pixels.len() {
-                    return StepResult::Error;
+                    return RenderResult::Error;
                 }
 
                 pixels[global_pixel_idx] = RGB8::new(r, g, b);
             }
         }
 
-        StepResult::Changed
+        RenderResult::Changed
     }
 }

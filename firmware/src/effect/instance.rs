@@ -3,7 +3,7 @@ use bled_core::{
     config::{Fixtures, MAX_FIXTURES_POSTCARD_SIZE},
     effect::abi::{
         self, EFFECT_MANIFEST_SECTION_NAME,
-        export::{InitResult, StepResult},
+        export::{InitResult, RenderResult},
     },
 };
 use defmt::info;
@@ -29,8 +29,8 @@ pub struct EffectInstance {
 
     init: TypedFunc<(), i32>,
 
-    step_time: TypedFunc<(), i32>,
-    step: TypedFunc<(i32,), i32>,
+    next_frame_time: TypedFunc<(), i32>,
+    render: TypedFunc<(i32,), i32>,
 
     frame_ptr: TypedFunc<(), i32>,
     frame_len: TypedFunc<(), i32>,
@@ -159,11 +159,11 @@ impl EffectInstance {
         let init = instance
             .get_typed_func::<(), i32>(&store, abi::export::INIT)
             .map_err(EffectError::Wasm)?;
-        let step_time = instance
-            .get_typed_func::<(), i32>(&store, abi::export::STEP_TIME)
+        let next_frame_time = instance
+            .get_typed_func::<(), i32>(&store, abi::export::NEXT_FRAME_TIME)
             .map_err(EffectError::Wasm)?;
-        let step = instance
-            .get_typed_func::<(i32,), i32>(&store, abi::export::STEP)
+        let render = instance
+            .get_typed_func::<(i32,), i32>(&store, abi::export::RENDER)
             .map_err(EffectError::Wasm)?;
         let frame_ptr = instance
             .get_typed_func::<(), i32>(&store, abi::export::FRAME_PTR)
@@ -190,8 +190,8 @@ impl EffectInstance {
             memory,
             abi_version,
             init,
-            step_time,
-            step,
+            next_frame_time,
+            render,
             frame_ptr,
             frame_len,
             command_ptr,
@@ -313,22 +313,22 @@ impl EffectInstance {
         )
     }
 
-    /// Returns the guest's requested interval until the next step, in milliseconds.
-    pub fn step_time(&mut self) -> Result<i32, EffectError> {
-        let time_ms = call_guest(&mut self.store, &mut self.active, &self.step_time, ())?;
-        if time_ms <= 0 {
+    /// Returns the guest's desired time for the frame resulting from the next render to be drawn, in milliseconds.
+    pub fn next_frame_time(&mut self) -> Result<i32, EffectError> {
+        let time_ms = call_guest(&mut self.store, &mut self.active, &self.next_frame_time, ())?;
+        if time_ms < 0 {
             self.active = false;
-            return Err(EffectError::InvalidStepTime(time_ms));
+            return Err(EffectError::InvalidNextFrameTime(time_ms));
         }
         Ok(time_ms)
     }
 
-    /// Advances the effect with elapsed time in milliseconds.
+    /// Renders a frame of the effect for the given target draw time in milliseconds.
     ///
     /// If the guest traps or violates the buffer contract, this instance is
     /// marked inactive and should be dropped.
-    pub fn step(&mut self, time_ms: i32) -> Result<StepResult, EffectError> {
-        let status = match call_guest(&mut self.store, &mut self.active, &self.step, (time_ms,)) {
+    pub fn render(&mut self, time_ms: i32) -> Result<RenderResult, EffectError> {
+        let status = match call_guest(&mut self.store, &mut self.active, &self.render, (time_ms,)) {
             Ok(status) => status,
             Err(error) => {
                 self.active = false;
@@ -336,7 +336,7 @@ impl EffectInstance {
             }
         };
         let result =
-            StepResult::try_from(status).map_err(|_| EffectError::InvalidStepResult(status))?;
+            RenderResult::try_from(status).map_err(|_| EffectError::InvalidRenderResult(status))?;
         Ok(result)
     }
 }
@@ -440,12 +440,12 @@ pub enum EffectError {
     /// `bled_init` returned a non-success result.
     #[error("effect initialization failed: {0:?}")]
     InitializationFailed(InitResult),
-    /// `bled_step` returned a value outside the defined result set.
-    #[error("invalid bled_step result: {0}")]
-    InvalidStepResult(i32),
-    /// `bled_step_time` returned a non-positive interval.
-    #[error("invalid bled_step_time interval: {0}")]
-    InvalidStepTime(i32),
+    /// `bled_render` returned a value outside the defined result set.
+    #[error("invalid bled_render result: {0}")]
+    InvalidRenderResult(i32),
+    /// `bled_next_frame_time` returned a negative time.
+    #[error("invalid bled_next_frame_time value: {0}")]
+    InvalidNextFrameTime(i32),
     /// A guest returned an invalid pointer, length, or descriptor.
     #[error("effect returned an invalid buffer")]
     InvalidBuffer,

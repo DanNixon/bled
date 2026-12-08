@@ -3,11 +3,11 @@
 /// ABI version.
 /// The ABI version of the host and effect must match for the effect to be loaded.
 /// There are no backwards or future compatibility guarantees.
-pub const VERSION: i32 = 5;
+pub const VERSION: i32 = 6;
 
 /// Imports from the host to the guest.
 pub mod import {
-    pub const MODULE: &str = "bled_v2";
+    pub const MODULE: &str = "bled";
 
     /// Function returning the byte length of the Postcard encoded fixture config.
     /// `bled_fixture_config_size() -> i32`
@@ -48,23 +48,23 @@ pub mod export {
         FrameBufferError = -3,
     }
 
-    /// Function defining the desired time between frames.
-    /// The host will attempt, but not guarantee, to call `bled_step` at this interval.
-    /// This interval may change between steps.
-    /// Returns the step time in milliseconds.
-    /// `bled_step_time() -> i32`
-    pub const STEP_TIME: &str = "bled_step_time";
+    /// Function defining the desired time for the frame resulting from the next render to be drawn.
+    /// This should be far enough in the future to allow one call to `bled_render` and for the host to copy the frame buffer.
+    /// The time is in milliseconds, effects may apply an offset to `time_ms` in `render` to calculate the value returned by this function.
+    /// `bled_next_frame_time() -> i32`
+    pub const NEXT_FRAME_TIME: &str = "bled_next_frame_time";
 
-    /// Function advancing the effect by one frame.
-    /// Returns `StepResult`, indicating if the frame buffer has changed.
-    /// `bled_step(time_ms: i32) -> i32`
-    pub const STEP: &str = "bled_step";
+    /// Function to render a frame of the effect.
+    /// `time_ms` is the timestamp in milliseconds that the frame is intended to be drawn at.
+    /// Returns `RenderResult`, indicating if the frame buffer has changed.
+    /// `bled_render(time_ms: i32) -> i32`
+    pub const RENDER: &str = "bled_render";
 
-    /// The result of a call to `bled_step`.
+    /// The result of a call to `bled_render`.
     #[derive(Debug, Clone, PartialEq, IntoPrimitive, TryFromPrimitive)]
     #[cfg_attr(feature = "defmt", derive(defmt::Format))]
     #[repr(i32)]
-    pub enum StepResult {
+    pub enum RenderResult {
         Error = -1,
         Unchanged = 0,
         Changed = 1,
