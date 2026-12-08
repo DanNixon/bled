@@ -28,7 +28,9 @@ wasm_effect!(
     4096
 );
 
-struct SpanPainter;
+struct SpanPainter {
+    last_timestamp_ms: Option<u32>,
+}
 
 impl Effect for SpanPainter {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
@@ -37,18 +39,23 @@ impl Effect for SpanPainter {
             .set(&PARAM_COLOUR, RGB8::new(255, 255, 255))
             .unwrap();
 
-        Ok(Self)
+        Ok(Self {
+            last_timestamp_ms: None,
+        })
     }
 
-    fn step_time(&self, _ctx: &Context<'_>) -> u32 {
-        100
+    fn next_frame_time(&self, _ctx: &Context<'_>) -> u32 {
+        self.last_timestamp_ms
+            .map_or(0, |last| last.saturating_add(100))
     }
 
-    fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
+    fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult {
+        self.last_timestamp_ms = Some(timestamp_ms);
+
         let command = ctx.command();
         let draw = command.get(&CMD_DRAW).unwrap();
         if !draw {
-            return StepResult::Unchanged;
+            return RenderResult::Unchanged;
         }
 
         let fixture_index = command.get(&CMD_FIXTURE).unwrap();
@@ -59,7 +66,7 @@ impl Effect for SpanPainter {
             .fixtures()
             .span_pixel_range_at::<4>(fixture_index as usize, span_index as usize)
         else {
-            return StepResult::Error;
+            return RenderResult::Error;
         };
 
         ctx.frame_mut().pixels_mut()[pixel_range.start as usize..pixel_range.end as usize]
@@ -67,6 +74,6 @@ impl Effect for SpanPainter {
 
         ctx.command_mut().set(&CMD_DRAW, false).unwrap();
 
-        StepResult::Changed
+        RenderResult::Changed
     }
 }

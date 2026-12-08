@@ -1,5 +1,5 @@
 use super::{
-    active::{activate_effect_direct, step_active_effect},
+    active::{activate_effect_direct, render_active_effect},
     playlist::{
         activate_playlist_direct, check_playlist_duration, handle_playlist_entry_failure,
         load_default_playlist, playlist_remaining_ms, unload_active_playlist,
@@ -78,22 +78,39 @@ pub(crate) async fn task(sd: crate::sdcard::SdCardStorage) -> ! {
         check_playlist_duration(&sd, Instant::now()).await;
 
         let now = Instant::now();
-        let elapsed_ms = now.duration_since(start).as_millis().min(i32::MAX as u64) as i32;
+        let now_ms = now.duration_since(start).as_millis().min(i32::MAX as u64) as i32;
 
-        let Ok(mut delay_ms) = step_active_effect(elapsed_ms).await else {
+        let Ok(frame) = render_active_effect(now_ms).await else {
             handle_playlist_entry_failure(&sd).await;
             continue;
         };
 
-        if let Some(remaining_ms) = playlist_remaining_ms(Instant::now()).await {
-            delay_ms = delay_ms.min(remaining_ms);
-        }
-        debug!("Next step in: {}ms", delay_ms);
+        let elapsed_ms = Instant::now().duration_since(start).as_millis();
+        let frame_delay_ms = frame.draw_time_ms.saturating_sub(elapsed_ms);
 
-        if let Either::First(request) =
-            select(CONTROL_REQUEST.receive(), Timer::after_millis(delay_ms)).await
+        let (delay_ms, playlist_expires_first) =
+            if let Some(remaining_ms) = playlist_remaining_ms(Instant::now()).await {
+                if remaining_ms < frame_delay_ms {
+                    (remaining_ms, true)
+                } else {
+                    (frame_delay_ms, false)
+                }
+            } else {
+                (frame_delay_ms, false)
+            };
+
+        debug!("Next frame in: {}ms", delay_ms);
+
+        if delay_ms > 0
+            && let Either::First(request) =
+                select(CONTROL_REQUEST.receive(), Timer::after_millis(delay_ms)).await
         {
             handle_control_request(&sd, request).await;
+            continue;
+        }
+
+        if !playlist_expires_first && frame.changed {
+            crate::leds::draw().await;
         }
     }
 }

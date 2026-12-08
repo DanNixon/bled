@@ -2,10 +2,10 @@ use super::{Context, Effect};
 use bled_core::config::Fixtures;
 #[cfg(target_arch = "wasm32")]
 use bled_core::config::MAX_FIXTURES_POSTCARD_SIZE;
-use bled_core::effect::abi::export::{InitResult, StepResult};
+use bled_core::effect::abi::export::{InitResult, RenderResult};
 
 #[cfg(target_arch = "wasm32")]
-#[link(wasm_import_module = "bled_v2")]
+#[link(wasm_import_module = "bled")]
 unsafe extern "C" {
     fn bled_fixture_config_size() -> i32;
     fn bled_fixture_config_read(destination: i32) -> i32;
@@ -130,8 +130,8 @@ impl<E: Effect, const FRAME_BYTES: usize, const COMMAND_BYTES: usize, const PARA
         }
     }
 
-    /// Query the effect's desired step interval in milliseconds.
-    pub fn step_time(&mut self) -> i32 {
+    /// Query the effect's desired next frame draw time in milliseconds.
+    pub fn next_frame_time(&mut self) -> i32 {
         let Some(effect) = self.effect.as_ref() else {
             return 250;
         };
@@ -142,16 +142,16 @@ impl<E: Effect, const FRAME_BYTES: usize, const COMMAND_BYTES: usize, const PARA
             &mut self.command,
             &mut self.parameters,
         );
-        i32::try_from(effect.step_time(&ctx)).unwrap_or(250)
+        i32::try_from(effect.next_frame_time(&ctx)).unwrap_or(250)
     }
 
-    /// Advance the effect by one frame.
-    pub fn step(&mut self, time_ms: i32) -> i32 {
+    /// Render a frame of the effect.
+    pub fn render(&mut self, time_ms: i32) -> i32 {
         let Some(effect) = self.effect.as_mut() else {
-            return StepResult::Error as i32;
+            return RenderResult::Error as i32;
         };
         let Ok(time_ms) = u32::try_from(time_ms) else {
-            return StepResult::Error as i32;
+            return RenderResult::Error as i32;
         };
 
         let mut ctx = Context::new(
@@ -160,7 +160,7 @@ impl<E: Effect, const FRAME_BYTES: usize, const COMMAND_BYTES: usize, const PARA
             &mut self.command,
             &mut self.parameters,
         );
-        effect.step(&mut ctx, time_ms) as i32
+        effect.render(&mut ctx, time_ms) as i32
     }
 
     /// Pointer to the frame buffer.
@@ -198,7 +198,7 @@ impl<E: Effect, const FRAME_BYTES: usize, const COMMAND_BYTES: usize, const PARA
 mod tests {
     use super::*;
     use bled_core::RGB8;
-    use bled_core::effect::{Field, abi::export::StepResult};
+    use bled_core::effect::{Field, abi::export::RenderResult};
 
     struct TestEffect;
 
@@ -211,13 +211,13 @@ mod tests {
             Ok(Self)
         }
 
-        fn step_time(&self, _ctx: &Context<'_>) -> u32 {
+        fn next_frame_time(&self, _ctx: &Context<'_>) -> u32 {
             42
         }
 
-        fn step(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
+        fn render(&mut self, ctx: &mut Context<'_>, _timestamp_ms: u32) -> RenderResult {
             ctx.frame_mut().pixels_mut()[0] = RGB8::new(1, 2, 3);
-            StepResult::Changed
+            RenderResult::Changed
         }
     }
 
@@ -228,12 +228,12 @@ mod tests {
             Err(())
         }
 
-        fn step_time(&self, _ctx: &Context<'_>) -> u32 {
+        fn next_frame_time(&self, _ctx: &Context<'_>) -> u32 {
             0
         }
 
-        fn step(&mut self, _ctx: &mut Context<'_>, _timestamp_ms: u32) -> StepResult {
-            StepResult::Error
+        fn render(&mut self, _ctx: &mut Context<'_>, _timestamp_ms: u32) -> RenderResult {
+            RenderResult::Error
         }
     }
 
@@ -258,8 +258,8 @@ mod tests {
 
         assert_eq!(runtime.init_from_fixtures(fixtures()), InitResult::Success);
         assert_eq!(runtime.frame_len(), 6);
-        assert_eq!(runtime.step_time(), 42);
-        assert_eq!(runtime.step(10), StepResult::Changed as i32);
+        assert_eq!(runtime.next_frame_time(), 42);
+        assert_eq!(runtime.render(10), RenderResult::Changed as i32);
     }
 
     #[test]
@@ -286,7 +286,7 @@ mod tests {
     fn reports_defaults_before_initialization() {
         let mut runtime = Runtime::<TestEffect, 6, 0, 0>::new();
 
-        assert_eq!(runtime.step_time(), 250);
-        assert_eq!(runtime.step(10), StepResult::Error as i32);
+        assert_eq!(runtime.next_frame_time(), 250);
+        assert_eq!(runtime.render(10), RenderResult::Error as i32);
     }
 }

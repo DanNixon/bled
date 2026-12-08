@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use bled_core::{
     PathString,
     api::{Chunk, MAX_CHUNK_SIZE},
-    effect::{EffectPreset, MAX_EFFECT_PRESET_JSON_SIZE, abi::export::StepResult},
+    effect::{EffectPreset, MAX_EFFECT_PRESET_JSON_SIZE, abi::export::RenderResult},
     util::{has_extension, resolve_relative_path},
 };
 use defmt::{debug, error, info, warn};
@@ -11,7 +11,12 @@ use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
 use portable_atomic::{AtomicU32, Ordering};
 
 const MAX_WASM_MODULE_BYTES: usize = 64 * 1024;
-const DEFAULT_STEP_TIME: u64 = 100;
+const DEFAULT_FRAME_INTERVAL: u64 = 100;
+
+pub(super) struct RenderedFrame {
+    pub(super) draw_time_ms: u64,
+    pub(super) changed: bool,
+}
 
 struct ActiveEffect {
     instance_id: u32,
@@ -247,29 +252,46 @@ async fn with_active_effect<T>(
     })
 }
 
-/// Steps the active effect, renders changed pixels to LEDs, and returns the delay in
-/// milliseconds until the next step.
+/// Queries the active effect's next frame draw time, renders the frame for that target time,
+/// and copies changed pixel data into the LED buffer.
 ///
 /// If the active effect fails at any point, it is unloaded and `Err(())` is returned.
-pub(super) async fn step_active_effect(elapsed_ms: i32) -> Result<u64, ()> {
+pub(super) async fn render_active_effect(now_ms: i32) -> Result<RenderedFrame, ()> {
     let mut active_effect = ACTIVE_EFFECT.lock().await;
     let Some(effect) = active_effect.as_mut() else {
-        return Ok(DEFAULT_STEP_TIME);
+        return Ok(RenderedFrame {
+            draw_time_ms: (now_ms as u64).saturating_add(DEFAULT_FRAME_INTERVAL),
+            changed: false,
+        });
     };
 
-    debug!("Stepping effect");
-    match effect.instance.step(elapsed_ms) {
-        Ok(StepResult::Changed) => {
-            debug!("Pixels changed after step, rendering");
+    let next_frame_time = match effect.instance.next_frame_time() {
+        Ok(time_ms) => time_ms,
+        Err(error) => {
+            warn!(
+                "Active effect failed while reading its next frame time: {}",
+                defmt::Debug2Format(&error)
+            );
+            *active_effect = None;
+            return Err(());
+        }
+    };
+
+    let target_ms = next_frame_time.max(now_ms);
+
+    debug!("Rendering effect for {}ms", target_ms);
+    match effect.instance.render(target_ms) {
+        Ok(RenderResult::Changed) => {
+            debug!("Pixels changed after render, copying frame");
 
             let mut channel_data = crate::leds::data().await;
             match effect.instance.frame_size() {
                 Ok(guest_buffer_len) if guest_buffer_len == channel_data.len() => {
                     match effect.instance.read_frame_data(channel_data.inner_mut()) {
-                        Ok(read_len) if read_len == channel_data.len() => {
-                            drop(channel_data);
-                            crate::leds::draw().await;
-                        }
+                        Ok(read_len) if read_len == channel_data.len() => Ok(RenderedFrame {
+                            draw_time_ms: target_ms as u64,
+                            changed: true,
+                        }),
                         Ok(read_len) => {
                             warn!(
                                 "Effect returned an incomplete frame: guest={} host={}",
@@ -277,7 +299,7 @@ pub(super) async fn step_active_effect(elapsed_ms: i32) -> Result<u64, ()> {
                                 channel_data.len()
                             );
                             *active_effect = None;
-                            return Err(());
+                            Err(())
                         }
                         Err(error) => {
                             warn!(
@@ -285,7 +307,7 @@ pub(super) async fn step_active_effect(elapsed_ms: i32) -> Result<u64, ()> {
                                 defmt::Debug2Format(&error)
                             );
                             *active_effect = None;
-                            return Err(());
+                            Err(())
                         }
                     }
                 }
@@ -296,7 +318,7 @@ pub(super) async fn step_active_effect(elapsed_ms: i32) -> Result<u64, ()> {
                         channel_data.len()
                     );
                     *active_effect = None;
-                    return Err(());
+                    Err(())
                 }
                 Err(error) => {
                     warn!(
@@ -304,33 +326,25 @@ pub(super) async fn step_active_effect(elapsed_ms: i32) -> Result<u64, ()> {
                         defmt::Debug2Format(&error)
                     );
                     *active_effect = None;
-                    return Err(());
+                    Err(())
                 }
             }
         }
-        Ok(StepResult::Unchanged) => {
-            debug!("Pixels unchanged after step");
+        Ok(RenderResult::Unchanged) => {
+            debug!("Pixels unchanged after render");
+            Ok(RenderedFrame {
+                draw_time_ms: target_ms as u64,
+                changed: false,
+            })
         }
-        Ok(StepResult::Error) => {
-            warn!("Active effect reported an error while stepping");
+        Ok(RenderResult::Error) => {
+            warn!("Active effect reported an error while rendering");
             *active_effect = None;
-            return Err(());
+            Err(())
         }
         Err(error) => {
             warn!(
-                "Active effect failed while stepping: {}",
-                defmt::Debug2Format(&error)
-            );
-            *active_effect = None;
-            return Err(());
-        }
-    }
-
-    match effect.instance.step_time() {
-        Ok(time_to_next) => Ok(time_to_next as u64),
-        Err(error) => {
-            warn!(
-                "Active effect failed while reading its step time: {}",
+                "Active effect failed while rendering: {}",
                 defmt::Debug2Format(&error)
             );
             *active_effect = None;

@@ -199,34 +199,36 @@ impl Effect for MatrixText {
         })
     }
 
-    fn step_time(&self, ctx: &Context<'_>) -> u32 {
+    fn next_frame_time(&self, ctx: &Context<'_>) -> u32 {
         let speed = ctx.parameters().get(&PARAM_SCROLL_SPEED).unwrap();
-        if speed == 0 {
+        let interval = if speed == 0 {
             STATIC_POLL_INTERVAL_MS
         } else {
             (1000 / speed as u32).max(1)
-        }
+        };
+        self.last_timestamp_ms
+            .map_or(0, |last| last.saturating_add(interval))
     }
 
-    fn step(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> StepResult {
+    fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult {
         // Copy parameters locally so `ctx` can be split into `fixtures` and `frame_mut`.
         let mut parameters = [0u8; PARAMETER_LEN];
         parameters.copy_from_slice(ctx.parameters().as_bytes());
 
         let fixtures = ctx.fixtures();
         let pixels = ctx.frame_mut().pixels_mut();
-        self.step_with(fixtures, pixels, &parameters, timestamp_ms)
+        self.render_with(fixtures, pixels, &parameters, timestamp_ms)
     }
 }
 
 impl MatrixText {
-    fn step_with(
+    fn render_with(
         &mut self,
         fixtures: &Fixtures,
         pixels: &mut [RGB8],
         parameters: &[u8; PARAMETER_LEN],
         timestamp_ms: u32,
-    ) -> StepResult {
+    ) -> RenderResult {
         let first_matrix = fixtures
             .as_slice()
             .iter()
@@ -237,13 +239,15 @@ impl MatrixText {
             });
 
         let Some((target_fixture_idx, target_matrix)) = first_matrix else {
-            return StepResult::Unchanged;
+            self.last_timestamp_ms = Some(timestamp_ms);
+            return RenderResult::Unchanged;
         };
 
         let width = *target_matrix.width();
         let height = *target_matrix.height();
         if width == 0 || height == 0 {
-            return StepResult::Unchanged;
+            self.last_timestamp_ms = Some(timestamp_ms);
+            return RenderResult::Unchanged;
         }
 
         let params = TypedBuffer::new(parameters);
@@ -299,7 +303,7 @@ impl MatrixText {
         };
 
         if self.has_rendered && !params_changed && advance == 0 {
-            return StepResult::Unchanged;
+            return RenderResult::Unchanged;
         }
 
         self.last_parameters.copy_from_slice(parameters);
@@ -329,6 +333,6 @@ impl MatrixText {
             );
         }
 
-        StepResult::Changed
+        RenderResult::Changed
     }
 }

@@ -22,13 +22,13 @@ macro_rules! __bled_effect_entrypoint {
         }
 
         #[unsafe(no_mangle)]
-        pub extern "C" fn bled_step_time() -> i32 {
-            __BLED_EFFECT_STATE.with(|state| state.step_time())
+        pub extern "C" fn bled_next_frame_time() -> i32 {
+            __BLED_EFFECT_STATE.with(|state| state.next_frame_time())
         }
 
         #[unsafe(no_mangle)]
-        pub extern "C" fn bled_step(time_ms: i32) -> i32 {
-            __BLED_EFFECT_STATE.with(|state| state.step(time_ms))
+        pub extern "C" fn bled_render(time_ms: i32) -> i32 {
+            __BLED_EFFECT_STATE.with(|state| state.render(time_ms))
         }
 
         #[unsafe(no_mangle)]
