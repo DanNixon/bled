@@ -21,3 +21,14 @@ stl:
         --grid-origin \
         --output ./fab/bled-badge.stl \
         ./bled-badge.kicad_pcb
+
+case: case-front case-back case-button
+
+case-front:
+    openscad -o ./fab/case-front.stl -D 'part="front"' ./case.scad
+
+case-back:
+    openscad -o ./fab/case-back.stl -D 'part="back"' ./case.scad
+
+case-button:
+    openscad -o ./fab/case-button.stl -D 'part="button"' ./case.scad
