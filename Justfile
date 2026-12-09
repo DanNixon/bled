@@ -116,7 +116,7 @@ size-report:
         fi
     done
 
-pcbs: pcbs-fab pcbs-models
+pcbs: pcbs-fab pcbs-models pcbs-cases
 
 pcbs-fab:
     @just run-sub pcb/bled-badge fab
@@ -127,3 +127,6 @@ pcbs-models:
     @just run-sub pcb/bled-badge step stl
     @just run-sub pcb/bled-pico-w-backpack step stl
     @just run-sub pcb/bled-stamp step stl
+
+pcbs-cases: pcbs-models
+    @just run-sub pcb/bled-badge case

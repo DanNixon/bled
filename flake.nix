@@ -25,6 +25,9 @@
         # PCB tools
         kikit
         kicad # (needed for 3D models)
+
+        # CAD tools
+        openscad
       ];
 
       LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
