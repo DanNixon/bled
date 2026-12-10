@@ -4,11 +4,20 @@ A badge sized LED panel that takes a [BLED Stamp](../bled-stamp).
 
 ## Configuration
 
-Load this `fixtures.json` onto the SD card to configure a BLED Stamp for the Badge PCB.
+Load the appropriate `fixtures.json` below onto the SD card to configure a BLED Stamp for the Badge PCB.
 
 Adjust the `limit` mode as required.
 Don't increase the intensity much above the default values: they quickly become blinding when viewed as a badge, generate a lot of heat and will deplete the battery very rapidly (but it would make a very good emergency torch if required).
 
+## Revision History
+
+### 2026-11-06
+
+Initial version.
+
+Functional, but the serpentine layout leads to irregular LED spacing which is very obvious with any kind of filled effect or vertical stripes.
+
+Appropriate `fixtures.json`:
 ```json
 [
   {
