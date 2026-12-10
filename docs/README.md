@@ -2,7 +2,12 @@
 
 ## Guides
 
+- [Getting Started](getting-started.md) - First steps to get BLED to do something.
 - [Bluetooth Low Energy Pairing](ble-pairing.md) - Bluetooth Low Energy pairing with BLED on Android and Linux.
+
+## Reference
+
+- [Configuration Files](configuration-files.md) - Configuration files and formats.
 
 ## Development
 
@@ -12,3 +17,5 @@
 ## Hardware
 
 - [Pico W Backpack PCB](../pcb/bled-pico-w-backpack/README.md) - Carrier board hardware documentation and BOM.
+- [BLED Badge PCB](../pcb/bled-badge/README.md) - A badge powered by the BLED Stamp.
+- [BLED Stamp PCB](../pcb/bled-stamp/README.md) - A small, battery-powered board that can be used to build BLED based hardware.
