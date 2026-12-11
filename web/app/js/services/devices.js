@@ -1,12 +1,13 @@
 import { BleDevice } from './ble.js';
 import { SerialDevice } from './serial.js';
+import { SimulatedDevice } from './simulator.js';
 import { log } from './logger.js';
 
 /**
  * Registry of connected devices plus the current tree selection.
  *
  * Selection shape: `{ deviceId, kind, fixture?, span?, channel?, segment? }` where kind is one of
- * 'device' | 'sdcard' | 'effect' | 'playlist' | 'fixture' | 'span' | 'channel' | 'segment'.
+ * 'device' | 'simulator' | 'sdcard' | 'effect' | 'playlist' | 'fixture' | 'span' | 'channel' | 'segment'.
  */
 class DeviceRegistry extends EventTarget {
   constructor() {
@@ -17,7 +18,7 @@ class DeviceRegistry extends EventTarget {
   }
 
   get isSupported() {
-    return this.isBleSupported || this.isSerialSupported;
+    return this.isBleSupported || this.isSerialSupported || this.isSimulatorSupported;
   }
 
   get isBleSupported() {
@@ -26,6 +27,10 @@ class DeviceRegistry extends EventTarget {
 
   get isSerialSupported() {
     return SerialDevice.isSupported;
+  }
+
+  get isSimulatorSupported() {
+    return SimulatedDevice.isSupported;
   }
 
   list() {
@@ -48,6 +53,26 @@ class DeviceRegistry extends EventTarget {
   /** Ask the user to pick a serial port and connect to it. */
   async addSerialDevice() {
     return this._addDevice(SerialDevice);
+  }
+
+  /** Create and start an in-browser simulated device. */
+  async addSimulatedDevice() {
+    const dev = new SimulatedDevice();
+    this.pending++;
+    this._changed();
+    try {
+      await dev.connect();
+    } finally {
+      this.pending--;
+      this._changed();
+    }
+
+    this.devices.set(dev.id, dev);
+    dev.addEventListener('disconnected', () => this.removeDevice(dev.id));
+    dev.addEventListener('config', () => this._changed());
+    this._changed();
+    this.select({ deviceId: dev.id, kind: 'simulator' });
+    return dev;
   }
 
   async _addDevice(DeviceType) {

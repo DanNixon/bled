@@ -62,6 +62,9 @@ dist-effects: build-effects
             done; \
         fi; \
     done
+    @rm -rf web/app/effects
+    @cp -r effects/dist web/app/effects
+    @python3 -c "import json, os; dst = 'web/app/effects'; files = [os.path.relpath(os.path.join(root, f), dst).replace(os.sep, '/') for root, _, names in os.walk(dst) for f in names]; json.dump(sorted(files), open(os.path.join(dst, 'manifest.json'), 'w'))"
 
 check-nix-fmt:
     alejandra -q -c .

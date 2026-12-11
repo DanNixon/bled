@@ -78,6 +78,11 @@ pub fn max_playlist_postcard_size() -> usize {
 }
 
 #[wasm_bindgen]
+pub fn abi_version() -> i32 {
+    bled_core::effect::abi::VERSION
+}
+
+#[wasm_bindgen]
 pub fn git_revision() -> String {
     git_version::git_version!().to_string()
 }

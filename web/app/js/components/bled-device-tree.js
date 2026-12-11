@@ -73,12 +73,20 @@ export class BledDeviceTree extends HTMLElement {
     parts.push(this._node({
       label: dev.displayName,
       selection: { deviceId: id, kind: 'device' },
-      depth: 0, key: deviceKey, hasChildren: true, icon: '◉',
+      depth: 0, key: deviceKey, hasChildren: true, icon: dev.isSimulator ? '🖥' : '◉',
       actions: `<button class="tree-action" data-disconnect="${escapeHtml(id)}" title="Disconnect">✕</button>`,
     }));
 
     if (!this.collapsed.has(deviceKey)) {
       const children = [];
+      if (dev.isSimulator) {
+        children.push(this._node({
+          label: 'Simulator',
+          selection: { deviceId: id, kind: 'simulator' },
+          depth: 1,
+          icon: '🔆',
+        }));
+      }
       children.push(this._node({
         label: 'SD card',
         selection: { deviceId: id, kind: 'sdcard' },

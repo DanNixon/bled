@@ -6,6 +6,7 @@ import './bled-led-commit.js';
 import './bled-led-buffer.js';
 import './bled-effect.js';
 import './bled-playlist.js';
+import './bled-led-simulator.js';
 
 const VIEWS = {
   info: 'bled-device-info',
@@ -15,6 +16,7 @@ const VIEWS = {
   pixels: 'bled-led-pixels',
   effect: 'bled-effect',
   playlist: 'bled-playlist',
+  simulator: 'bled-led-simulator',
 };
 
 /**
@@ -26,7 +28,7 @@ export class BledMainPanel extends HTMLElement {
   connectedCallback() {
     this.views = new Map(); // `${deviceId}:${view}` -> { el, config }
     this.innerHTML = `
-      <p class="panel-placeholder">Connect a device, then select it in the tree.</p>
+      <p class="panel-placeholder">Connect a device or start a simulator, then select it in the tree.</p>
       <div class="panel-views"></div>`;
     this.placeholder = this.querySelector('.panel-placeholder');
     this.container = this.querySelector('.panel-views');
@@ -109,6 +111,9 @@ export class BledMainPanel extends HTMLElement {
     let visible = [];
     if (sel) {
       switch (sel.kind) {
+        case 'simulator':
+          visible = [this._view(dev, 'simulator')];
+          break;
         case 'device':
           visible = [this._view(dev, 'info'), this._view(dev, 'commit'), this._view(dev, 'buffer')];
           break;
@@ -132,6 +137,7 @@ export class BledMainPanel extends HTMLElement {
           const pixels = this._view(dev, 'pixels');
           pixels.setPreset({ channel, segment });
           visible = [pixels];
+          break;
         }
       }
     }

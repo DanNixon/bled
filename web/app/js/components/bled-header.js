@@ -12,6 +12,7 @@ export class BledHeader extends HTMLElement {
         <div class="conn-group">
           <button id="btnConnectBle" class="btn btn-primary">Connect BLE</button>
           <button id="btnConnectSerial" class="btn btn-primary">Connect USB Serial</button>
+          <button id="btnStartSimulator" class="btn btn-secondary">Start Simulator</button>
         </div>
       </header>
       <div id="transportAlert" class="alert" style="display:none;"></div>
@@ -20,6 +21,7 @@ export class BledHeader extends HTMLElement {
 
     this.btnConnectBle = this.querySelector('#btnConnectBle');
     this.btnConnectSerial = this.querySelector('#btnConnectSerial');
+    this.btnStartSimulator = this.querySelector('#btnStartSimulator');
     this.transportAlert = this.querySelector('#transportAlert');
     this.transportWarning = this.querySelector('#transportWarning');
     this.gitRevContainer = this.querySelector('#gitRevContainer');
@@ -30,10 +32,10 @@ export class BledHeader extends HTMLElement {
 
     this.btnConnectBle.disabled = !devices.isBleSupported;
     this.btnConnectSerial.disabled = !devices.isSerialSupported;
-    this.transportAlert.style.display = devices.isSupported ? 'none' : 'block';
+    this.transportAlert.style.display = (devices.isBleSupported || devices.isSerialSupported) ? 'none' : 'block';
     this.transportAlert.innerHTML = `
-      <strong>No supported connection transport is available.</strong>
-      Use a browser with Web Bluetooth or Web Serial over HTTPS or localhost.
+      <strong>No physical device connection transport is available.</strong>
+      Use a browser with Web Bluetooth or Web Serial over HTTPS or localhost, or use the built-in Simulator.
     `;
     this.transportWarning.style.display = devices.isSerialSupported ? 'none' : 'block';
     this.transportWarning.textContent = !globalThis.isSecureContext
@@ -62,6 +64,14 @@ export class BledHeader extends HTMLElement {
         } else {
           log(`USB serial connection failed: ${err.message}`, 'error');
         }
+      }
+    };
+
+    this.btnStartSimulator.onclick = async () => {
+      try {
+        await devices.addSimulatedDevice();
+      } catch (err) {
+        log(`Failed to start simulator: ${err.message}`, 'error');
       }
     };
   }
