@@ -29,7 +29,20 @@ function formatAfterAction(after) {
 /** Views the active in-memory playlist and loads or unloads playlists from the SD card. */
 export class BledPlaylist extends HTMLElement {
   set device(value) {
+    if (this._device && this._onDeviceState) {
+      this._device.removeEventListener('state', this._onDeviceState);
+    }
     this._device = value;
+    if (this._device) {
+      this._onDeviceState = () => {
+        const info = this._device.activePlaylistInfo;
+        const key = info ? `${info.path}:${info.position}` : '';
+        if (key !== this._lastPlaylistKey) {
+          this.refresh();
+        }
+      };
+      this._device.addEventListener('state', this._onDeviceState);
+    }
     if (this.isConnected && value) this.refresh();
   }
 
@@ -139,6 +152,7 @@ export class BledPlaylist extends HTMLElement {
     if (!this.device) return;
     try {
       const info = await this.device.readActivePlaylist();
+      this._lastPlaylistKey = info ? `${info.path}:${info.position}` : '';
       if (!info) {
         this.activeLabel.textContent = 'No active playlist loaded.';
         this.renderEntries(null);

@@ -368,7 +368,18 @@ export class BledEffect extends HTMLElement {
   }
 
   set device(value) {
+    if (this._device && this._onDeviceState) {
+      this._device.removeEventListener('state', this._onDeviceState);
+    }
     this._device = value;
+    if (this._device) {
+      this._onDeviceState = () => {
+        if (this.device.activeEffectPath !== undefined && this.device.activeEffectPath !== this._lastEffectPath) {
+          this.refresh();
+        }
+      };
+      this._device.addEventListener('state', this._onDeviceState);
+    }
     if (this.isConnected && value) this.refresh();
   }
 

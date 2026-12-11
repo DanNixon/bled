@@ -1,6 +1,10 @@
 //! Fixture configuration decoder.
 
+use js_sys::Uint8Array;
 use wasm_bindgen::prelude::*;
+
+const SIMULATOR_CHANNEL_COUNT: usize = 4;
+const SIMULATOR_LED_MEMORY: usize = 16 * 1024;
 
 /// Pure Rust decoding of `Fixtures` from Postcard or JSON.
 pub fn internal_decode_fixtures(data: &[u8]) -> Result<bled_core::config::Fixtures, String> {
@@ -20,6 +24,46 @@ pub fn decode_fixtures(data: &[u8]) -> Result<JsValue, JsError> {
         .map_err(|e| JsError::new(&format!("failed to serialize Fixtures: {e}")))
 }
 
+/// Pure Rust validation and Postcard encoding of `Fixtures` from JSON or Postcard.
+pub fn internal_validate_and_encode_fixtures(data: &[u8]) -> Result<Vec<u8>, String> {
+    let fixtures = internal_decode_fixtures(data)?;
+    fixtures
+        .validate::<SIMULATOR_CHANNEL_COUNT>()
+        .map_err(|e| format!("invalid fixtures: {e}"))?;
+
+    let required_bytes = fixtures
+        .total_length::<SIMULATOR_CHANNEL_COUNT>()
+        .checked_mul(core::mem::size_of::<bled_core::RGB8>())
+        .ok_or_else(|| "fixtures total pixel byte length overflows".to_string())?;
+
+    if required_bytes > SIMULATOR_LED_MEMORY {
+        return Err(format!(
+            "fixtures require {required_bytes} bytes, exceeding LED buffer capacity of {SIMULATOR_LED_MEMORY} bytes"
+        ));
+    }
+
+    if bled_core::config::ChannelBrightnessLimits::<SIMULATOR_CHANNEL_COUNT>::from_fixtures(
+        &fixtures,
+    )
+    .is_none()
+    {
+        return Err("failed to build brightness limits from fixtures".to_string());
+    }
+
+    let mut buf = vec![0u8; bled_core::config::MAX_FIXTURES_POSTCARD_SIZE];
+    let len = bled_core::io::encode_postcard(&fixtures, &mut buf)
+        .map_err(|e| format!("failed to encode Fixtures as Postcard: {e}"))?;
+    buf.truncate(len);
+    Ok(buf)
+}
+
+/// Validates a `Fixtures` configuration (JSON or Postcard) and returns its Postcard-encoded bytes.
+#[wasm_bindgen]
+pub fn validate_and_encode_fixtures(data: &[u8]) -> Result<Uint8Array, JsError> {
+    let encoded = internal_validate_and_encode_fixtures(data).map_err(|e| JsError::new(&e))?;
+    Ok(Uint8Array::from(encoded.as_slice()))
+}
+
 /// Pure Rust decoding of `EffectPlaylist` from Postcard or JSON.
 pub fn internal_decode_playlist(data: &[u8]) -> Result<bled_core::effect::EffectPlaylist, String> {
     match bled_core::io::decode_postcard(data) {
@@ -35,6 +79,31 @@ pub fn decode_playlist(data: &[u8]) -> Result<JsValue, JsError> {
     let playlist = internal_decode_playlist(data).map_err(|e| JsError::new(&e))?;
     serde_wasm_bindgen::to_value(&playlist)
         .map_err(|e| JsError::new(&format!("failed to serialize EffectPlaylist: {e}")))
+}
+
+/// Pure Rust decoding of `EffectPreset` from JSON.
+pub fn internal_decode_effect_preset(
+    data: &[u8],
+) -> Result<bled_core::effect::EffectPreset, String> {
+    bled_core::io::decode_json(data).map_err(|e| format!("failed to decode EffectPreset: {e}"))
+}
+
+/// Decodes an `EffectPreset` JSON file into a JS object.
+#[wasm_bindgen]
+pub fn decode_effect_preset(data: &[u8]) -> Result<JsValue, JsError> {
+    let preset = internal_decode_effect_preset(data).map_err(|e| JsError::new(&e))?;
+    serde_wasm_bindgen::to_value(&preset)
+        .map_err(|e| JsError::new(&format!("failed to serialize EffectPreset: {e}")))
+}
+
+/// Computes the linear pixel index within a 2D matrix fixture at `(x, y)`.
+#[wasm_bindgen]
+pub fn matrix_pixel_index(matrix: JsValue, x: i32, y: i32) -> Result<Option<u32>, JsError> {
+    let matrix: bled_core::config::Matrix2d = serde_wasm_bindgen::from_value(matrix)
+        .map_err(|e| JsError::new(&format!("failed to deserialize Matrix2d: {e}")))?;
+    Ok(matrix
+        .pixel_index(bled_core::config::Point::new(x, y))
+        .and_then(|idx| u32::try_from(idx).ok()))
 }
 
 #[cfg(test)]
@@ -143,5 +212,60 @@ mod tests {
 
         let decoded_postcard = internal_decode_playlist(&buffer[..len]).unwrap();
         assert_eq!(decoded_postcard, playlist);
+    }
+
+    #[test]
+    fn test_validate_and_encode_fixtures() {
+        let valid_json = br#"[
+            {
+                "name": "strip",
+                "layout": { "linear_array": {} },
+                "spans": [
+                    { "name": "a", "channel": 0, "start": 0, "length": 10 }
+                ]
+            }
+        ]"#;
+        let encoded = internal_validate_and_encode_fixtures(valid_json).unwrap();
+        let round_trip = internal_decode_fixtures(&encoded).unwrap();
+        assert_eq!(round_trip.as_slice().len(), 1);
+        assert_eq!(round_trip.as_slice()[0].name().as_str(), "strip");
+
+        let overlapping_json = br#"[
+            {
+                "name": "strip",
+                "layout": { "linear_array": {} },
+                "spans": [
+                    { "name": "a", "channel": 0, "start": 0, "length": 10 },
+                    { "name": "b", "channel": 0, "start": 5, "length": 5 }
+                ]
+            }
+        ]"#;
+        assert!(internal_validate_and_encode_fixtures(overlapping_json).is_err());
+
+        let invalid_channel_json = br#"[
+            {
+                "name": "strip",
+                "layout": { "linear_array": {} },
+                "spans": [
+                    { "name": "a", "channel": 4, "start": 0, "length": 1 }
+                ]
+            }
+        ]"#;
+        assert!(internal_validate_and_encode_fixtures(invalid_channel_json).is_err());
+    }
+
+    #[test]
+    fn test_effect_preset_decoding() {
+        let json = br#"{
+            "name": "Pink Painter",
+            "module": "span_painter.wasm",
+            "command": [1, 0, 0],
+            "parameters": [255, 0, 255]
+        }"#;
+        let preset = internal_decode_effect_preset(json).unwrap();
+        assert_eq!(preset.name().as_str(), "Pink Painter");
+        assert_eq!(preset.module().as_str(), "span_painter.wasm");
+        assert_eq!(preset.command().as_slice(), &[1, 0, 0]);
+        assert_eq!(preset.parameters().as_slice(), &[255, 0, 255]);
     }
 }
