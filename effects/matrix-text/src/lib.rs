@@ -1,13 +1,7 @@
 #![no_std]
 
 use bled_effect::guest::prelude::*;
-use core::convert::Infallible;
-use embedded_graphics::{
-    Pixel,
-    draw_target::DrawTarget,
-    geometry::OriginDimensions,
-    pixelcolor::{Rgb888, RgbColor},
-};
+use embedded_graphics::{draw_target::DrawTarget, pixelcolor::Rgb888};
 use u8g2_fonts::{
     FontRenderer, fonts,
     types::{FontColor, VerticalPosition},
@@ -73,76 +67,6 @@ const PARAMETER_LEN: usize = MANIFEST.parameter_bytes();
 
 #[cfg(target_arch = "wasm32")]
 wasm_effect!(MANIFEST, MatrixText, 4096);
-
-struct MatrixCanvas<'a> {
-    fixture_idx: usize,
-    matrix: Matrix2d,
-    fixtures: &'a Fixtures,
-    pixels: &'a mut [RGB8],
-}
-
-impl<'a> MatrixCanvas<'a> {
-    fn new(
-        fixture_idx: usize,
-        matrix: Matrix2d,
-        fixtures: &'a Fixtures,
-        pixels: &'a mut [RGB8],
-    ) -> Self {
-        Self {
-            fixture_idx,
-            matrix,
-            fixtures,
-            pixels,
-        }
-    }
-
-    fn set_pixel(&mut self, point: Point, color: Rgb888) {
-        let Some(local_idx) = self.matrix.pixel_index(point) else {
-            return;
-        };
-        let Some(global_idx) = self
-            .fixtures
-            .fixture_pixel_index::<4>(self.fixture_idx, local_idx)
-        else {
-            return;
-        };
-        if let Some(slot) = self.pixels.get_mut(global_idx) {
-            *slot = RGB8::new(color.r(), color.g(), color.b());
-        }
-    }
-}
-
-impl OriginDimensions for MatrixCanvas<'_> {
-    fn size(&self) -> Size {
-        self.matrix.size()
-    }
-}
-
-impl DrawTarget for MatrixCanvas<'_> {
-    type Color = Rgb888;
-    type Error = Infallible;
-
-    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Pixel<Self::Color>>,
-    {
-        for Pixel(point, color) in pixels {
-            self.set_pixel(point, color);
-        }
-        Ok(())
-    }
-
-    fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
-        let width = *self.matrix.width() as i32;
-        let height = *self.matrix.height() as i32;
-        for y in 0..height {
-            for x in 0..width {
-                self.set_pixel(Point::new(x, y), color);
-            }
-        }
-        Ok(())
-    }
-}
 
 const FONTS: &[FontRenderer] = &[
     // 10px high proportional fonts (ID 0 = extended Latin default, IDs 1..=7 = ASCII)

@@ -3,10 +3,12 @@
 mod context;
 mod entrypoint;
 mod frame;
+mod matrix_canvas;
 mod runtime;
 
 pub use context::Context;
 pub use frame::Frame;
+pub use matrix_canvas::MatrixCanvas;
 pub use runtime::Runtime;
 
 use bled_core::effect::abi::export::RenderResult;
@@ -49,7 +51,7 @@ unsafe impl<T> Sync for GuestState<T> {}
 
 /// Common imports for effect implementations.
 pub mod prelude {
-    pub use super::{Context, Effect, Frame};
+    pub use super::{Context, Effect, Frame, MatrixCanvas};
     pub use crate::wasm_effect;
     pub use bled_core::{
         RGB8, buffer_enum,
