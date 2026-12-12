@@ -16,6 +16,7 @@ use u8g2_fonts::{
 const MAX_TEXT_BYTES: usize = 64;
 
 const DEFAULT_SCROLL_SPEED: u8 = 10;
+const DEFAULT_SCROLL_STEP: u8 = 1;
 const DEFAULT_TEXT: &str = "Hello, BLED!";
 const STATIC_POLL_INTERVAL_MS: u32 = 100;
 
@@ -46,19 +47,23 @@ const PARAM_FONT: Field<FontChoice> = Field::at_byte(0)
 const PARAM_SCROLL_SPEED: Field<u8> = Field::at_byte(1)
     .with_name("Scroll Speed")
     .with_description("Horizontal scroll speed in pixels per second (0 = static)");
-const PARAM_TEXT_COLOUR: Field<RGB8> = Field::at_byte(2)
+const PARAM_SCROLL_STEP: Field<u8> = Field::at_byte(2)
+    .with_name("Scroll Step")
+    .with_description("Horizontal scroll step in pixels per render (0 = static)");
+const PARAM_TEXT_COLOUR: Field<RGB8> = Field::at_byte(3)
     .with_name("Text Colour")
     .with_description("Foreground RGB colour of the text");
-const PARAM_BG_COLOUR: Field<RGB8> = Field::at_byte(5)
+const PARAM_BG_COLOUR: Field<RGB8> = Field::at_byte(6)
     .with_name("Background Colour")
     .with_description("Background RGB colour behind the text");
-const PARAM_TEXT: Field<Utf8<MAX_TEXT_BYTES>> = Field::at_byte(8)
+const PARAM_TEXT: Field<Utf8<MAX_TEXT_BYTES>> = Field::at_byte(9)
     .with_name("Text")
     .with_description("NUL-terminated UTF-8 text to display");
 
 const MANIFEST: ManifestDef<'static> = ManifestDef::new("Matrix Text").parameters(&[
     PARAM_FONT.manifest(),
     PARAM_SCROLL_SPEED.manifest(),
+    PARAM_SCROLL_STEP.manifest(),
     PARAM_TEXT_COLOUR.manifest(),
     PARAM_BG_COLOUR.manifest(),
     PARAM_TEXT.manifest(),
@@ -168,7 +173,6 @@ struct MatrixText {
     last_parameters: [u8; PARAMETER_LEN],
     has_rendered: bool,
     scroll_pos: u32,
-    accum_ms: u32,
     last_timestamp_ms: Option<u32>,
 }
 
@@ -182,6 +186,7 @@ impl Effect for MatrixText {
             params
                 .set(&PARAM_SCROLL_SPEED, DEFAULT_SCROLL_SPEED)
                 .unwrap();
+            params.set(&PARAM_SCROLL_STEP, DEFAULT_SCROLL_STEP).unwrap();
             params
                 .set(&PARAM_TEXT_COLOUR, RGB8::new(255, 255, 255))
                 .unwrap();
@@ -194,17 +199,20 @@ impl Effect for MatrixText {
             last_parameters,
             has_rendered: false,
             scroll_pos: 0,
-            accum_ms: 0,
             last_timestamp_ms: None,
         })
     }
 
     fn next_frame_time(&self, ctx: &Context<'_>) -> u32 {
-        let speed = ctx.parameters().get(&PARAM_SCROLL_SPEED).unwrap();
-        let interval = if speed == 0 {
+        let params = ctx.parameters();
+        let speed = params.get(&PARAM_SCROLL_SPEED).unwrap();
+        let step = params.get(&PARAM_SCROLL_STEP).unwrap();
+        let interval = if speed == 0 || step == 0 {
             STATIC_POLL_INTERVAL_MS
         } else {
-            (1000 / speed as u32).max(1)
+            let speed = speed as u32;
+            let step = step as u32;
+            ((step * 1000 + (speed / 2)) / speed).max(1)
         };
         self.last_timestamp_ms
             .map_or(0, |last| last.saturating_add(interval))
@@ -261,11 +269,11 @@ impl MatrixText {
 
         if font_or_text_changed {
             self.scroll_pos = 0;
-            self.accum_ms = 0;
         }
 
         let font = select_font(params.get(&PARAM_FONT).unwrap());
         let scroll_speed = params.get(&PARAM_SCROLL_SPEED).unwrap();
+        let scroll_step = params.get(&PARAM_SCROLL_STEP).unwrap();
         let text_rgb = params.get(&PARAM_TEXT_COLOUR).unwrap();
         let bg_rgb = params.get(&PARAM_BG_COLOUR).unwrap();
         let text_colour = Rgb888::new(text_rgb.r, text_rgb.g, text_rgb.b);
@@ -281,20 +289,16 @@ impl MatrixText {
                 .map_or(0, |bbox| bbox.size.width)
         };
 
-        let advance = if scroll_speed == 0 || text_width == 0 {
+        self.last_timestamp_ms = Some(timestamp_ms);
+
+        let is_static = scroll_speed == 0 || scroll_step == 0;
+        let advance = if is_static || text_width == 0 {
             self.scroll_pos = 0;
-            self.accum_ms = 0;
-            self.last_timestamp_ms = Some(timestamp_ms);
+            0
+        } else if !self.has_rendered || font_or_text_changed {
             0
         } else {
-            let dt_ms = timestamp_ms.saturating_sub(self.last_timestamp_ms.unwrap_or(timestamp_ms));
-            self.last_timestamp_ms = Some(timestamp_ms);
-            self.accum_ms = self
-                .accum_ms
-                .saturating_add(dt_ms.saturating_mul(scroll_speed as u32));
-            let step_pixels = self.accum_ms / 1000;
-            self.accum_ms %= 1000;
-
+            let step_pixels = scroll_step as u32;
             let cycle_len = width.saturating_add(text_width);
             if cycle_len > 0 {
                 self.scroll_pos = (self.scroll_pos + step_pixels) % cycle_len;
@@ -309,7 +313,7 @@ impl MatrixText {
         self.last_parameters.copy_from_slice(parameters);
         self.has_rendered = true;
 
-        let draw_x = if scroll_speed == 0 {
+        let draw_x = if is_static {
             0
         } else {
             (width as i32).saturating_sub(self.scroll_pos as i32)
