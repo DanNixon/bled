@@ -9,9 +9,12 @@ After all matrices have been covered, the next colour is used: red, green, blue,
 At least one fixture with a `matrix2d` layout.
 All matrix fixtures are used in configuration order; fixtures with other layouts are ignored.
 
-## Parameters
+## Commands
 
 Command buffer: none.
+
+## Parameters
+
 Parameter buffer: 3 bytes.
 
 | Field | Offset | Type | Default | Description |

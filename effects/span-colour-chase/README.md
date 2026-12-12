@@ -8,9 +8,12 @@ A simple way to check an LED setup and fixture configuration.
 At least one configured span.
 Spans are visited in configuration order.
 
-## Parameters
+## Commands
 
 Command buffer: none.
+
+## Parameters
+
 Parameter buffer: 3 bytes.
 
 | Field | Offset | Type | Default | Description |

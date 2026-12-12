@@ -8,18 +8,22 @@ A fixture with a `matrix2d` layout.
 The first matrix in the configuration is used; fixtures with other layouts and later matrices are ignored.
 Characters the selected font cannot render are skipped.
 
-## Parameters
+## Commands
 
 Command buffer: none.
-Parameter buffer: 72 bytes.
+
+## Parameters
+
+Parameter buffer: 73 bytes.
 
 | Field | Offset | Type | Default | Description |
 | :-- | :-- | :-- | :-- | :-- |
 | Font | 0 | enum (`u8`) | 0 (Helvetica 8) | Font used to render the text. Unknown values fall back to Helvetica 8. |
 | Scroll Speed | 1 | `u8` | 10 | Horizontal scroll speed in pixels per second. `0` renders the text statically. |
-| Text Colour | 2–4 | RGB | `#ffffff` | Foreground colour. |
-| Background Colour | 5–7 | RGB | `#000000` | Background colour. |
-| Text | 8–71 | UTF-8 | `Hello, BLED!` | Up to 64 bytes, NUL-padded. |
+| Scroll Step | 2 | `u8` | 1 | Horizontal scroll step in pixels per render. `0` renders the text statically. |
+| Text Colour | 3–5 | RGB | `#ffffff` | Foreground colour. |
+| Background Colour | 6–8 | RGB | `#000000` | Background colour. |
+| Text | 9–72 | UTF-8 | `Hello, BLED!` | Up to 64 bytes, NUL-padded. |
 
 ### Fonts
 
