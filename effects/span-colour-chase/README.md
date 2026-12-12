@@ -1,4 +1,23 @@
 # Span Colour Chase
 
-Cycles through each span of each fixture and sets the pixels to red, green, blue, cyan, magenta, yellow and white in turn.
-A simple thing for testing hardware and configurations.
+Cycles through every span of every fixture and fills it with red, green, blue, cyan, magenta, yellow, white, then off.
+A simple way to check an LED setup and fixture configuration.
+
+## Requirements
+
+At least one configured span.
+Spans are visited in configuration order.
+
+## Parameters
+
+Command buffer: none.
+Parameter buffer: 3 bytes.
+
+| Field | Offset | Type | Default | Description |
+| :-- | :-- | :-- | :-- | :-- |
+| Delay | 0–1 | `u16` little-endian | 500 ms | Time between colour steps. Values below 1 are treated as 1 ms. |
+| Brightness | 2 | `u8` | 15 | Maximum channel intensity used for the lit span. |
+
+## Presets
+
+No bundled presets.

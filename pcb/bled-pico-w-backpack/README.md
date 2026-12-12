@@ -1,6 +1,6 @@
 # Pico W backpack
 
-"Backpack" style addon/carrier board for a Pi Pico W, with SD card slow and four WS2812 outputs.
+"Backpack" style addon/carrier board for a Pi Pico 2/Pico 2 W, with SD card slot and four WS2812 outputs.
 
 ## Parts
 

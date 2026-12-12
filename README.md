@@ -23,10 +23,6 @@ Pre-built artifacts from the latest [`main` CI build](https://github.com/dannixo
 - [Firmware (`.uf2` images)](https://nightly.link/dannixon/bled/workflows/ci/main/firmware.zip)
 - [Effects (WebAssembly modules and presets)](https://nightly.link/dannixon/bled/workflows/ci/main/effects.zip)
 
-## Building effects
-
-[`bled-effect`](lib/effect/README.md) is a helper library for building BLED effects in Rust and compiling them to WebAssembly. The [`effects`](effects) directory contains example effect crates.
-
 ## License
 
 The project is licensed under the MIT License, see [`LICENSE.txt`](LICENSE.txt).

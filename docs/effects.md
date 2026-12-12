@@ -1,0 +1,69 @@
+# Effects
+
+An effect is a WebAssembly module (`.wasm`) that renders pixels on a BLED controller.
+Only one effect can be active at a time, and it is responsible for the entire LED output.
+Effects that need to know about geometry select the fixtures they understand by layout; for example, the matrix effects only use fixtures with a `Matrix2d` layout.
+
+## Getting effects
+
+Pre-built effects are available from the latest CI build [Effects (WebAssembly modules and presets)](https://nightly.link/dannixon/bled/workflows/ci/main/effects.zip).
+Each effect has its own directory containing the module and any bundled presets.
+
+Copy the effect directories into an `effects` directory at the root of the SD card, so that modules and presets live at paths such as `/effects/matrix_text/matrix_text.wasm` and `/effects/span_painter/pink-painter.json`.
+The bundled presets refer to their `.wasm` modules by relative filename, so they work wherever the effect directory is placed on the SD card as long as the preset and module stay in the same directory.
+Modules and presets can be loaded from any path; all paths are limited to 64 bytes.
+
+The web UI's built-in simulator bundles the same effects, so you can try them without hardware.
+
+## Loading and unloading
+
+With a device connected:
+
+1. Select the device, then **Effects** in the device tree.
+2. Either type a Wasm module path or use **Browse directory** and **List Wasm modules** to find one.
+3. Select **Load effect**.
+4. Use **Unload** to stop the effect.
+
+The panel shows the active effect and its command and parameter buffers.
+Loading an effect replaces any currently active one.
+
+At boot the firmware loads `/playlist.json` and starts its first entry if it has any.
+If the default playlist is empty, no effect is active until you load one.
+
+In the simulator, **Start Simulator** creates a device with a small demo playlist that starts automatically.
+The **Effects** panel works the same way, and the simulator controls also allow uploading a `.wasm` module or `.json` preset from disk.
+
+## Commands and parameters
+
+Effects expose two byte buffers:
+
+- **Command buffer**: one-shot actions, such as resetting a simulation or painting a span.
+- **Parameter buffer**: persistent configuration, such as speed, colours, and text.
+
+Both buffers have a fixed length chosen by the effect.
+When the effect publishes a manifest, the web UI renders a field table with each field's name, type, offset, and description, along with appropriate controls (checkboxes, number inputs, colour pickers, font selectors, and text boxes).
+The raw hex editors remain available and are the only option when an effect has no manifest.
+Edit the values, then use **Write command buffer** or **Write parameter buffer**; **Read** reloads the current values from the device.
+The command buffer is consumed by the effect, so a one-shot action generally needs to be written again for each trigger.
+
+Multi-byte integers are little-endian.
+Preset files use exactly the same byte layout in their `command` and `parameters` arrays; see [Effect Presets](./configuration-files.md#effect-presets).
+
+## Presets
+
+A preset is a JSON file that names an effect module and supplies initial command and parameter bytes.
+Presets are loaded in place of a module path from the **Effects** panel, or referenced from a playlist.
+Bundled presets live in the same directory as their `.wasm` effect module and refer to it with a relative `module` path (`<name>.wasm`), so they only need updating if moved to a different directory than the module.
+The full JSON format is documented in [Effect Presets](./configuration-files.md#effect-presets).
+
+## Playlists
+
+A playlist is a list of effects and presets with optional durations and advance rules.
+The default playlist at `/playlist.json` starts automatically at boot.
+Other playlists can be loaded by path from the **Playlist** panel in the web UI.
+If a playlist entry fails to load, it is removed and the playlist advances; when the playlist becomes empty, the effect is unloaded.
+The file format is documented in [Playlists](./configuration-files.md#playlists).
+
+## Effect catalog
+
+See the [effects index](../effects/README.md) for a list of effects.
