@@ -21,17 +21,17 @@ You can connect to the board via either USB or Bluetooth LE.
 For BLE, see [BLE Pairing](./ble-pairing.md) for instructions on pairing various devices.
 For USB, simply connect the board via USB.
 
-Open the [web UI](https://dannixon.github.io/bled/https://dannixon.github.io/bled/) in a supported browser.
+Open the [web UI](https://dannixon.github.io/bled/) in a supported browser.
 For BLE, only Chrome flavoured browsers are known to work.
-For USB, and recent browser should be fine.
+For USB, any recent browser should be fine.
 
 Select the appropriate connection method and device.
 You should then see the device information populated in the UI.
 
 ## Configuration
 
-Configuration is currently only done by manually editing various [configuration files](./configuration-files.md).
-These can be edited via the files page in the web UI, or via USB MSC.
+Configuration lives in files on the SD card, described in [Configuration Files](./configuration-files.md).
+You can edit them with the web UI's **Files** page or by mounting the card over USB MSC.
 
 To make the SD card appear as a storage device over USB, boot the board with the B button held down.
 
@@ -41,18 +41,19 @@ Fixtures are complete lighting items, think of them as the equivalent of a fixtu
 They may be made up of several chunks of contiguous pixels, on any combination of output channels.
 
 A fixture has a layout that defines how the pixels are arranged.
-Effects may determine how to light, or weather to light at all, the pixels based on the layout.
+Effects may determine how to light, or whether to light at all, the pixels based on the layout.
 
 ## Effects, presets and playlists
 
-An effect is a lighting effect, compiled to a WebAssembly module, that can be ran on a BLED controller.
+An effect is a lighting effect, compiled to a WebAssembly module, that can be run on a BLED controller.
 Effects take control of the entire board, and only a single effect can be active at a time.
 
 An effect has command and parameter buffers which may be used to control the effect.
-Commands are one shot items that modify the state of the effect in a one time manner, parameters are values that are part of the effects state.
+Commands are one shot items that modify the state of the effect in a one time manner, parameters are values that are part of the effect's state.
 e.g. in [Matrix Game of Life](../effects/matrix-game-of-life), resetting the game to a new random state is a command, while the speed at which the game runs is a parameter.
 
 Presets are simply files that provide the filename of an effect and a command and parameter buffer that are set when the effect is loaded.
 
 Playlists are a collection of effects or presets and instructions defining how they are selected and played.
-**Playlists are still somewhat a work in progress.**
+
+See [Effects](./effects.md) for how to install, load, and control effects, presets, and playlists, including the bundled effects and their parameters.

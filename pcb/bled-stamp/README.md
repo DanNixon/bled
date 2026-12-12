@@ -67,7 +67,7 @@ USB C port has incorrect footprint, so left side (nearest "BMS" LED) Vbus and GN
 This can be done using a Dremel.
 
 USB C port is missing CC resistors, so once repaired, will only work with USB A-C cables.
-USB C-C cables will not supply power the board.
+USB C-C cables will not supply power to the board.
 
 Some resistors that were assembled as 0402 used an 0201 footprint.
 This ended up being fine, but obviously not correct.

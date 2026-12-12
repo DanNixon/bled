@@ -148,16 +148,16 @@ Use a negative shift to go backwards, or `0` to repeat the same entry.
 ```json
 [
   {
-    "path": "/effects/matrix-colour-chase.wasm",
+    "path": "/effects/matrix_colour_chase/matrix_colour_chase.wasm",
     "duration": 30000
   },
   {
-    "path": "/presets/welcome.json",
+    "path": "/effects/matrix_game_of_life/dim-gol.json",
     "duration": 10000,
     "after": "random"
   },
   {
-    "path": "/effects/span-colour-chase.wasm",
+    "path": "/effects/span_colour_chase/span_colour_chase.wasm",
     "after": { "shift": -1 }
   }
 ]
@@ -175,7 +175,7 @@ Store it wherever convenient on the SD card; paths in its `module` field are res
 The required `name` is a label (up to 16 bytes), and `module` is the path to the `.wasm` effect.
 `command` and `parameters` are optional arrays of byte values (`0`–`255`), each up to 512 bytes; omitted arrays default to empty.
 These bytes use the selected effect's command and parameter format, so their meaning is effect-specific.
-The effect's documentation/manifest defines those fields.
+The effect's manifest and documentation define those fields; see [Effects](./effects.md) for the bundled effects and for editing buffers in the web UI.
 
 For example, the Matrix Colour Chase effect has a two-byte little-endian `Delay` parameter followed by a one-byte `Brightness` parameter.
 This preset sets a 100 ms delay and brightness 15:
@@ -183,7 +183,7 @@ This preset sets a 100 ms delay and brightness 15:
 ```json
 {
   "name": "Slow chase",
-  "module": "/effects/matrix-colour-chase.wasm",
+  "module": "/effects/matrix_colour_chase/matrix_colour_chase.wasm",
   "parameters": [100, 0, 15]
 }
 ```

@@ -56,8 +56,7 @@ dist-effects: build-effects
         if [ -d "$presets_dir" ]; then \
             for preset in "$presets_dir"/*.json; do \
                 if [ -f "$preset" ]; then \
-                    mkdir -p "effects/dist/$name/presets"; \
-                    cp "$preset" "effects/dist/$name/presets/"; \
+                    cp "$preset" "effects/dist/$name/"; \
                 fi; \
             done; \
         fi; \
