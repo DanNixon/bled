@@ -9,6 +9,7 @@ The top-level `just dist-effects` recipe builds all of them and assembles `effec
 | :-- | :-- | :-- | :-- |
 | [Matrix Colour Chase](matrix-colour-chase/README.md) | `matrix_colour_chase/matrix_colour_chase.wasm` | At least one `Matrix2d` fixture | Steps one lit pixel through every matrix, cycling colours |
 | [Matrix Game of Life](matrix-game-of-life/README.md) | `matrix_game_of_life/matrix_game_of_life.wasm` | A `Matrix2d` fixture | Three colour-channel Game of Life simulations |
+| [Matrix Pride Flags](matrix-pride-flags/README.md) | `matrix_pride_flags/matrix_pride_flags.wasm` | A `Matrix2d` fixture | Displays up to five pride flags side by side |
 | [Matrix Text](matrix-text/README.md) | `matrix_text/matrix_text.wasm` | A `Matrix2d` fixture | Renders static or scrolling text |
 | [Span Colour Chase](span-colour-chase/README.md) | `span_colour_chase/span_colour_chase.wasm` | At least one span | Cycles colours across every span |
 | [Span Painter](span-painter/README.md) | `span_painter/span_painter.wasm` | A valid fixture and span | Paints a single span a solid colour |
