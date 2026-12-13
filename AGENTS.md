@@ -55,6 +55,7 @@ That manifest exists because static hosts (GitHub Pages) do not expose directory
 
 ## Conventions and gotchas
 
+- Any markdown files, embedded markdown or comments should use [semantic line breaks](https://sembr.org).
 - **`unused_crate_dependencies = "deny"`** is set in every Rust crate.
   If you stop using a dependency, remove it from `Cargo.toml` or the build fails.
 - `lib/core` is `no_std` with two feature axes: `alloc` (enables `serde/alloc` and the dynamic manifest types) and `defmt` (embedded logging).
