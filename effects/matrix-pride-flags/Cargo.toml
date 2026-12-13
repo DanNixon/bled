@@ -1,0 +1,20 @@
+[package]
+name = "matrix-pride-flags"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lints.rust]
+unused_crate_dependencies = "deny"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bled-effect = { path = "../../lib/effect" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
