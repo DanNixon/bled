@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use bled_effect::guest::prelude::*;
 
@@ -9,6 +10,7 @@ const PARAM_BRIGHTNESS: Field<u8> = Field::at_byte(2)
     .with_name("Brightness")
     .with_description("Maximum channel intensity");
 
+#[cfg(target_arch = "wasm32")]
 wasm_effect!(
     ManifestDef::new("Mat. Col. Chase")
         .parameters(&[PARAM_DELAY.manifest(), PARAM_BRIGHTNESS.manifest(),]),

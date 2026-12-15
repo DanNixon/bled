@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use bled_effect::guest::prelude::*;
 use embedded_graphics::{draw_target::DrawTarget, pixelcolor::Rgb888};

@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use bled_effect::guest::prelude::*;
 use rand::{Rng, SeedableRng, rngs::SmallRng};
@@ -29,6 +30,7 @@ const PARAM_BRIGHTNESS_BLUE: Field<u8> = Field::at_byte(4)
     .with_name("Brightness Blue")
     .with_description("Brightness of live blue cells");
 
+#[cfg(target_arch = "wasm32")]
 wasm_effect!(
     ManifestDef::new("Game of Life")
         .commands(&[
