@@ -65,5 +65,5 @@ That manifest exists because static hosts (GitHub Pages) do not expose directory
 - Serialization is split: JSON (`serde-json-core`) for on-SD config and presets, Postcard (`postcard`) for the effect manifest and fixture config passed into WASM.
   Use `bled_core::io::{encode,decode}_{json,postcard}`.
 - Tests are inline `#[test]` modules in `lib/core`, `lib/effect`, and `web` (host-side).
-  The firmware and effects have no test harness, do not write tests for them.
+  The firmware has no test harness, do not write unit tests for it.
 - Documentation (and `AGENTS.md`) should be updated alongside relevant code changes.

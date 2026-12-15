@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use bled_effect::guest::prelude::*;
 
@@ -16,6 +17,7 @@ const PARAM_COLOUR: Field<RGB8> = Field::at_byte(0)
     .with_name("Colour")
     .with_description("RGB colour to paint onto the span");
 
+#[cfg(target_arch = "wasm32")]
 wasm_effect!(
     ManifestDef::new("Span Painter")
         .commands(&[

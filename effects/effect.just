@@ -8,11 +8,14 @@ build:
     wasm-opt -Oz --strip-debug {{wasm}} -o {{wasm}}
     ls -l {{wasm}}
 
+test:
+    cargo test
+
 fmt:
     cargo fmt
 
 clippy:
     cargo clippy --target wasm32-unknown-unknown -- -D warnings
 
-check: clippy
+check: clippy test
     cargo fmt --check
