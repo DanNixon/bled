@@ -1,10 +1,14 @@
+use crate::sdcard::{FsError, SdCardStorage};
 use alloc::vec::Vec;
 use bled_core::{
+    api::MAX_PATH_LEN,
     config::{Fixtures, MAX_FIXTURES_POSTCARD_SIZE},
     effect::abi::{
         self, EFFECT_MANIFEST_SECTION_NAME,
         export::{InitResult, RenderResult},
+        import::FileError,
     },
+    util::resolve_relative_path,
 };
 use defmt::info;
 use embassy_rp::clocks::RoscRng;
@@ -13,9 +17,11 @@ use wasmi::{
     TypedFunc,
 };
 
-#[derive(Debug)]
 struct HostState {
     config: Vec<u8>,
+    sd: SdCardStorage,
+    file_chunk: [u8; abi::FILE_CHUNK_SIZE],
+    file_chunk_len: usize,
     limits: StoreLimits,
 }
 
@@ -46,7 +52,11 @@ pub struct EffectInstance {
 
 impl EffectInstance {
     /// Compiles and initializes an effect from a WebAssembly binary.
-    pub fn load(wasm_bytes: &[u8], fixtures: &Fixtures) -> Result<Self, EffectError> {
+    pub fn load(
+        wasm_bytes: &[u8],
+        fixtures: &Fixtures,
+        sd: SdCardStorage,
+    ) -> Result<Self, EffectError> {
         info!("creating fixture config for effect");
         let mut fixture_config_bytes = Vec::new();
         fixture_config_bytes
@@ -87,6 +97,9 @@ impl EffectInstance {
             &engine,
             HostState {
                 config: fixture_config_bytes,
+                sd,
+                file_chunk: [0; abi::FILE_CHUNK_SIZE],
+                file_chunk_len: 0,
                 limits: StoreLimitsBuilder::new()
                     .memory_size(64 * 1024)
                     .table_elements(1024)
@@ -140,6 +153,84 @@ impl EffectInstance {
                 abi::import::MODULE,
                 abi::import::ENTROPY,
                 |_caller: Caller<'_, HostState>| RoscRng.next_u64() as i64,
+            )
+            .map_err(EffectError::Linker)?;
+        linker
+            .func_wrap(
+                abi::import::MODULE,
+                abi::import::FILE_LOAD_CHUNK,
+                |mut caller: Caller<'_, HostState>, path_ptr: i32, path_len: i32, offset: i32| {
+                    caller.data_mut().file_chunk_len = 0;
+
+                    if offset < 0 {
+                        return FileError::InvalidArgument as i32;
+                    }
+                    let Ok(path_len) = usize::try_from(path_len) else {
+                        return FileError::InvalidArgument as i32;
+                    };
+                    if path_len == 0 || path_len > MAX_PATH_LEN {
+                        return FileError::InvalidArgument as i32;
+                    }
+
+                    let path_start = path_ptr as u32 as usize;
+                    let Some(path_end) = path_start.checked_add(path_len) else {
+                        return FileError::InvalidArgument as i32;
+                    };
+                    let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
+                        return FileError::InvalidArgument as i32;
+                    };
+
+                    let (memory_bytes, host) = memory.data_and_store_mut(&mut caller);
+                    let Some(raw_path) = memory_bytes.get(path_start..path_end) else {
+                        return FileError::InvalidArgument as i32;
+                    };
+                    let Ok(path_str) = core::str::from_utf8(raw_path) else {
+                        return FileError::InvalidArgument as i32;
+                    };
+                    let Ok(resolved_path) = resolve_relative_path("/", path_str) else {
+                        return FileError::InvalidArgument as i32;
+                    };
+
+                    match host.sd.read_file_chunk_blocking(
+                        resolved_path.as_str(),
+                        offset as u64,
+                        &mut host.file_chunk,
+                    ) {
+                        Some(Ok(n)) => {
+                            host.file_chunk_len = n;
+                            i32::try_from(n).unwrap_or(FileError::OtherError as i32)
+                        }
+                        Some(Err(err)) => map_fs_error_to_file_error(err) as i32,
+                        None => FileError::OtherError as i32,
+                    }
+                },
+            )
+            .map_err(EffectError::Linker)?;
+        linker
+            .func_wrap(
+                abi::import::MODULE,
+                abi::import::FILE_READ_CHUNK,
+                |mut caller: Caller<'_, HostState>, dst_ptr: i32| {
+                    let dst_start = dst_ptr as u32 as usize;
+                    let byte_count = caller.data().file_chunk_len;
+
+                    let Some(dst_end) = dst_start.checked_add(byte_count) else {
+                        return FileError::InvalidArgument as i32;
+                    };
+                    let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
+                        return FileError::InvalidArgument as i32;
+                    };
+
+                    let (memory_bytes, host) = memory.data_and_store_mut(&mut caller);
+                    if dst_end > memory_bytes.len() {
+                        return FileError::InvalidArgument as i32;
+                    }
+
+                    memory_bytes[dst_start..dst_end]
+                        .copy_from_slice(&host.file_chunk[..byte_count]);
+
+                    i32::try_from(byte_count).unwrap_or(FileError::OtherError as i32)
+                },
             )
             .map_err(EffectError::Linker)?;
 
@@ -342,6 +433,16 @@ impl EffectInstance {
 }
 
 const INVALID_IMPORT_RESULT: i32 = -1;
+
+fn map_fs_error_to_file_error(error: FsError) -> FileError {
+    use exfat_slim::blocking::error::ExFatError;
+
+    match error {
+        ExFatError::FileNotFound | ExFatError::DirectoryNotFound => FileError::NotFound,
+        ExFatError::InvalidFileName { .. } => FileError::InvalidArgument,
+        _ => FileError::OtherError,
+    }
+}
 
 fn read_guest_buffer(
     store: &mut Store<HostState>,

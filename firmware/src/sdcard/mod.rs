@@ -88,6 +88,51 @@ impl SdCardStorage {
     }
 
     #[inline(never)]
+    pub(crate) fn read_file_chunk_blocking(
+        &self,
+        filename: &str,
+        offset: u64,
+        buf: &mut [u8],
+    ) -> Option<Result<usize, FsError>> {
+        let mut fs = self.fs.try_lock().ok()?;
+        Some(match fs.open(filename, OpenOptions::new().read(true)) {
+            Ok(mut file) => {
+                let len = file.metadata().len();
+                let read_result = if offset >= len || buf.is_empty() {
+                    Ok(0)
+                } else {
+                    match file.seek(&mut fs, offset) {
+                        Ok(()) => match file.read(&mut fs, buf) {
+                            Ok(Some(n)) => Ok(n),
+                            Ok(None) => Ok(0),
+                            Err(e) => {
+                                warn!("failed to read chunk from {}: {}", filename, e);
+                                Err(e)
+                            }
+                        },
+                        Err(e) => {
+                            warn!("failed to seek in {} to {}: {}", filename, offset, e);
+                            Err(e)
+                        }
+                    }
+                };
+                let close_result = file.close(&mut fs).map_err(|e| {
+                    warn!("failed to close file {}: {}", filename, e);
+                    e
+                });
+                match (read_result, close_result) {
+                    (Ok(bytes_read), Ok(())) => Ok(bytes_read),
+                    (Err(error), _) | (_, Err(error)) => Err(error),
+                }
+            }
+            Err(e) => {
+                warn!("failed to open file {}: {}", filename, e);
+                Err(e)
+            }
+        })
+    }
+
+    #[inline(never)]
     pub(crate) async fn write_file(&self, filename: &str, bytes: &[u8]) -> Result<(), FsError> {
         self.with_filesystem(|fs| {
             fs.write(filename, bytes).map_err(|e| {

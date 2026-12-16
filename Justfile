@@ -25,6 +25,7 @@ build: dist-effects
 check-effects:
     @just run-sub effects/matrix-colour-chase check
     @just run-sub effects/matrix-game-of-life check
+    @just run-sub effects/matrix-image check
     @just run-sub effects/matrix-pride-flags check
     @just run-sub effects/matrix-text check
     @just run-sub effects/span-colour-chase check
@@ -33,6 +34,7 @@ check-effects:
 build-effects:
     @just run-sub effects/matrix-colour-chase build
     @just run-sub effects/matrix-game-of-life build
+    @just run-sub effects/matrix-image build
     @just run-sub effects/matrix-pride-flags build
     @just run-sub effects/matrix-text build
     @just run-sub effects/span-colour-chase build
@@ -59,6 +61,14 @@ dist-effects: build-effects
             for preset in "$presets_dir"/*.json; do \
                 if [ -f "$preset" ]; then \
                     cp "$preset" "effects/dist/$name/"; \
+                fi; \
+            done; \
+        fi; \
+        assets_dir="$dir/target/wasm32-unknown-unknown/release/assets"; \
+        if [ -d "$assets_dir" ]; then \
+            for asset in "$assets_dir"/*; do \
+                if [ -f "$asset" ]; then \
+                    cp "$asset" "effects/dist/$name/"; \
                 fi; \
             done; \
         fi; \

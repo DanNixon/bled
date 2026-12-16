@@ -6,7 +6,7 @@ mod frame;
 mod matrix_canvas;
 mod runtime;
 
-pub use context::Context;
+pub use context::{Context, read_file, read_file_chunk};
 pub use frame::Frame;
 pub use matrix_canvas::MatrixCanvas;
 pub use runtime::Runtime;
@@ -51,14 +51,15 @@ unsafe impl<T> Sync for GuestState<T> {}
 
 /// Common imports for effect implementations.
 pub mod prelude {
-    pub use super::{Context, Effect, Frame, MatrixCanvas};
+    pub use super::{Context, Effect, Frame, MatrixCanvas, read_file, read_file_chunk};
     pub use crate::wasm_effect;
     pub use bled_core::{
         RGB8, buffer_enum,
         config::{Fixtures, MAX_FIXTURE_COUNT, Matrix2d, PixelLayout, Point, Size},
         effect::{
             BufferEnum, BufferError, BufferValue, Bytes, Enum, EnumVariantDef, Field, ManifestDef,
-            TypedBuffer, TypedBufferMut, Utf8, abi::export::RenderResult,
+            TypedBuffer, TypedBufferMut, Utf8,
+            abi::{FILE_CHUNK_SIZE, export::RenderResult, import::FileError},
         },
     };
 }

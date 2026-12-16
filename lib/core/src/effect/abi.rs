@@ -3,10 +3,16 @@
 /// ABI version.
 /// The ABI version of the host and effect must match for the effect to be loaded.
 /// There are no backwards or future compatibility guarantees.
-pub const VERSION: i32 = 6;
+pub const VERSION: i32 = 7;
+
+/// Maximum number of file bytes loaded in a single chunk via the host file ABI.
+pub const FILE_CHUNK_SIZE: usize = 512;
 
 /// Imports from the host to the guest.
 pub mod import {
+    use num_enum::{IntoPrimitive, TryFromPrimitive};
+    use thiserror::Error;
+
     pub const MODULE: &str = "bled";
 
     /// Function returning the byte length of the Postcard encoded fixture config.
@@ -22,6 +28,38 @@ pub mod import {
     /// Function returning 64 bits of host entropy.
     /// `bled_entropy() -> i64`
     pub const ENTROPY: &str = "bled_entropy";
+
+    /// Function loading up to [`super::FILE_CHUNK_SIZE`] bytes from a file on the SD card into a host buffer.
+    /// `path_ptr` and `path_len` identify the UTF-8 file path in guest memory (resolved from the SD card root `/`).
+    /// `offset` is the non-negative byte offset within the file to start reading from.
+    /// Returns the number of bytes available in the host chunk buffer (`>= 0`, `0` at or past EOF)
+    /// or a negative [`FileError`] discriminant (`< 0`).
+    /// `bled_file_load_chunk(path_ptr: i32, path_len: i32, offset: i32) -> i32`
+    pub const FILE_LOAD_CHUNK: &str = "bled_file_load_chunk";
+
+    /// Function copying the currently loaded file chunk from the host buffer into guest memory.
+    /// The guest should ensure the destination buffer has room for the byte count returned by `bled_file_load_chunk`.
+    /// Returns the number of bytes copied (`>= 0`) or a negative [`FileError`] discriminant (`< 0`).
+    /// `bled_file_read_chunk(dest_ptr: i32) -> i32`
+    pub const FILE_READ_CHUNK: &str = "bled_file_read_chunk";
+
+    /// Error returned by host file import functions.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoPrimitive, TryFromPrimitive, Error)]
+    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+    #[repr(i32)]
+    pub enum FileError {
+        /// A storage or unspecified host error occurred.
+        #[error("file I/O error")]
+        OtherError = -1,
+
+        /// A pointer, length, offset, or path argument was invalid.
+        #[error("invalid file argument")]
+        InvalidArgument = -2,
+
+        /// The requested file or directory was not found.
+        #[error("file not found")]
+        NotFound = -3,
+    }
 }
 
 /// Exports from the guest to the host.

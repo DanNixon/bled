@@ -83,6 +83,11 @@ pub fn abi_version() -> i32 {
 }
 
 #[wasm_bindgen]
+pub fn file_chunk_size() -> usize {
+    bled_core::effect::abi::FILE_CHUNK_SIZE
+}
+
+#[wasm_bindgen]
 pub fn git_revision() -> String {
     git_version::git_version!().to_string()
 }

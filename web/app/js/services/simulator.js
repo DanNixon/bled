@@ -19,6 +19,7 @@ const EFFECTS_MANIFEST_URL = new URL('manifest.json', EFFECTS_BASE_URL);
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: false });
+const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
 const toBytes = (value) => (value instanceof Uint8Array ? value : new Uint8Array(value));
 
 let effectsBundlePromise = null;
@@ -236,7 +237,7 @@ function hasExtension(path, ext) {
  * Host runtime for a single BLED effect WebAssembly module in the browser.
  */
 class SimEffectInstance {
-  static async load(wasmBytes, fixturePostcardBytes) {
+  static async load(wasmBytes, fixturePostcardBytes, files = null) {
     const module = await WebAssembly.compile(toBytes(wasmBytes));
     const sections = WebAssembly.Module.customSections(module, EFFECT_MANIFEST_SECTION_NAME);
     if (sections.length === 0) {
@@ -249,6 +250,9 @@ class SimEffectInstance {
 
     let memoryRef = null;
     const configBytes = toBytes(fixturePostcardBytes);
+    let fileChunk = new Uint8Array(0);
+    const maxPathLen = bled.max_path_len();
+    const fileChunkSize = typeof bled.file_chunk_size === 'function' ? bled.file_chunk_size() : 512;
 
     const imports = {
       bled: {
@@ -270,6 +274,47 @@ class SimEffectInstance {
             arr[0] = BigInt(Math.floor(Math.random() * Number.MAX_SAFE_INTEGER));
           }
           return arr[0];
+        },
+        bled_file_load_chunk: (pathPtr, pathLen, offset) => {
+          fileChunk = new Uint8Array(0);
+          if (!memoryRef) return -1;
+          if ((offset | 0) < 0) return -2;
+          const len = pathLen | 0;
+          if (len <= 0 || len > maxPathLen) return -2;
+          const start = pathPtr >>> 0;
+          const end = start + len;
+          const mem = new Uint8Array(memoryRef.buffer);
+          if (end > mem.length) return -2;
+
+          let pathStr;
+          try {
+            pathStr = utf8FatalDecoder.decode(mem.subarray(start, end));
+          } catch (_) {
+            return -2;
+          }
+          const resolved = pathStr.startsWith('/') ? pathStr : `/${pathStr}`;
+          if (textEncoder.encode(resolved).length > maxPathLen) {
+            return -2;
+          }
+          const norm = normalizePath(resolved);
+          const fileBytes = files?.get(norm);
+          if (!fileBytes) return -3;
+
+          const byteOffset = offset >>> 0;
+          if (byteOffset >= fileBytes.length) {
+            return 0;
+          }
+          fileChunk = fileBytes.slice(byteOffset, Math.min(fileBytes.length, byteOffset + fileChunkSize));
+          return fileChunk.length | 0;
+        },
+        bled_file_read_chunk: (dstPtr) => {
+          if (!memoryRef) return -1;
+          const start = dstPtr >>> 0;
+          const end = start + fileChunk.length;
+          const mem = new Uint8Array(memoryRef.buffer);
+          if (end > mem.length) return -2;
+          mem.set(fileChunk, start);
+          return fileChunk.length | 0;
         },
       },
     };
@@ -949,7 +994,7 @@ export class SimulatedDevice extends EventTarget {
     if (!wasmBytes) {
       throw new Error(`Effect WASM module "${modulePath}" not found.`);
     }
-    return SimEffectInstance.load(wasmBytes, this._fixturesPostcard);
+    return SimEffectInstance.load(wasmBytes, this._fixturesPostcard, this.files);
   }
 
   async _loadEffectPreset(presetPath) {

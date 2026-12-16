@@ -1,8 +1,13 @@
 use super::{Context, Effect};
+use bled_core::api::MAX_PATH_LEN;
 use bled_core::config::Fixtures;
 #[cfg(target_arch = "wasm32")]
 use bled_core::config::MAX_FIXTURES_POSTCARD_SIZE;
-use bled_core::effect::abi::export::{InitResult, RenderResult};
+use bled_core::effect::abi::{
+    FILE_CHUNK_SIZE,
+    export::{InitResult, RenderResult},
+    import::FileError,
+};
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "bled")]
@@ -10,6 +15,8 @@ unsafe extern "C" {
     fn bled_fixture_config_size() -> i32;
     fn bled_fixture_config_read(destination: i32) -> i32;
     fn bled_entropy() -> i64;
+    fn bled_file_load_chunk(path_ptr: i32, path_len: i32, offset: i32) -> i32;
+    fn bled_file_read_chunk(destination: i32) -> i32;
 }
 
 pub(crate) fn entropy_u64() -> u64 {
@@ -20,6 +27,50 @@ pub(crate) fn entropy_u64() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
         0
+    }
+}
+
+pub(crate) fn read_file_chunk(
+    path: &str,
+    offset: u32,
+    buf: &mut [u8; FILE_CHUNK_SIZE],
+) -> Result<usize, FileError> {
+    if path.is_empty() || path.len() > MAX_PATH_LEN {
+        return Err(FileError::InvalidArgument);
+    }
+    let Ok(offset) = i32::try_from(offset) else {
+        return Err(FileError::InvalidArgument);
+    };
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        let status = unsafe {
+            bled_file_load_chunk(path.as_ptr() as usize as i32, path.len() as i32, offset)
+        };
+        if status < 0 {
+            return Err(FileError::try_from(status).unwrap_or(FileError::OtherError));
+        }
+        let available = status as usize;
+        if available == 0 {
+            return Ok(0);
+        }
+        if available > FILE_CHUNK_SIZE {
+            return Err(FileError::OtherError);
+        }
+        let copied = unsafe { bled_file_read_chunk(buf.as_mut_ptr() as usize as i32) };
+        if copied < 0 {
+            return Err(FileError::try_from(copied).unwrap_or(FileError::OtherError));
+        }
+        if copied as usize != available {
+            return Err(FileError::OtherError);
+        }
+        Ok(available)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (offset, buf);
+        Err(FileError::NotFound)
     }
 }
 
