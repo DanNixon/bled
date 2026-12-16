@@ -164,8 +164,10 @@ async fn load_effect_instance(
         }
     }
 
-    let load_result =
-        crate::config::with_fixtures(|fixtures| EffectInstance::load(&wasm_bytes, fixtures)).await;
+    let load_result = crate::config::with_fixtures(|fixtures| {
+        EffectInstance::load(&wasm_bytes, fixtures, sd.clone())
+    })
+    .await;
     match load_result {
         Ok(effect) => Ok(effect),
         Err(e) => {
