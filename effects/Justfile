@@ -1,0 +1,58 @@
+import '../run-sub.just'
+
+default: check
+
+check:
+    @just run-sub matrix-colour-chase check
+    @just run-sub matrix-game-of-life check
+    @just run-sub matrix-image check
+    @just run-sub matrix-pride-flags check
+    @just run-sub matrix-text check
+    @just run-sub span-colour-chase check
+    @just run-sub span-painter check
+
+build:
+    @just run-sub matrix-colour-chase build
+    @just run-sub matrix-game-of-life build
+    @just run-sub matrix-image build
+    @just run-sub matrix-pride-flags build
+    @just run-sub matrix-text build
+    @just run-sub span-colour-chase build
+    @just run-sub span-painter build
+
+dist: build
+    @rm -rf dist
+    @for cargo_toml in */Cargo.toml; do \
+        [ -f "$cargo_toml" ] || continue; \
+        dir=$(dirname "$cargo_toml"); \
+        name=$(basename "$dir"); \
+        name=$(echo "$name" | tr '-' '_'); \
+        if [ -f "$dir/target/wasm32-unknown-unknown/release/$name.wasm" ]; then \
+            wasm="$dir/target/wasm32-unknown-unknown/release/$name.wasm"; \
+        else \
+            wasm=""; \
+        fi; \
+        if [ -n "$wasm" ]; then \
+            mkdir -p "dist/$name"; \
+            cp "$wasm" "dist/$name/$name.wasm"; \
+        fi; \
+        presets_dir="$dir/target/wasm32-unknown-unknown/release/presets"; \
+        if [ -d "$presets_dir" ]; then \
+            for preset in "$presets_dir"/*.json; do \
+                if [ -f "$preset" ]; then \
+                    cp "$preset" "dist/$name/"; \
+                fi; \
+            done; \
+        fi; \
+        assets_dir="$dir/target/wasm32-unknown-unknown/release/assets"; \
+        if [ -d "$assets_dir" ]; then \
+            for asset in "$assets_dir"/*; do \
+                if [ -f "$asset" ]; then \
+                    cp "$asset" "dist/$name/"; \
+                fi; \
+            done; \
+        fi; \
+    done
+    @rm -rf ../web/app/effects
+    @cp -r dist ../web/app/effects
+    @python3 -c "import json, os; dst = '../web/app/effects'; files = [os.path.relpath(os.path.join(root, f), dst).replace(os.sep, '/') for root, _, names in os.walk(dst) for f in names]; json.dump(sorted(files), open(os.path.join(dst, 'manifest.json'), 'w'))"

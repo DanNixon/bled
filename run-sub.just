@@ -1,0 +1,11 @@
+[private]
+run-sub dir *recipe="":
+    @if [ -n "${GITHUB_ACTIONS:-}" ]; then \
+        echo "::group::{{dir}} {{recipe}}"; \
+    elif [ -n "{{recipe}}" ]; then \
+        printf "\n\033[1;36m━━━ [%s] just %s ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m\n" "{{dir}}" "{{recipe}}"; \
+    else \
+        printf "\n\033[1;36m━━━ [%s] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m\n" "{{dir}}"; \
+    fi
+    @just -f {{dir}}/Justfile {{recipe}}
+    @if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::endgroup::"; fi

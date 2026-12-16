@@ -1,0 +1,16 @@
+import '../run-sub.just'
+
+default: fab models cases
+
+fab:
+    @just run-sub bled-badge fab
+    @just run-sub bled-pico-w-backpack fab
+    @just run-sub bled-stamp fab
+
+models:
+    @just run-sub bled-badge step stl
+    @just run-sub bled-pico-w-backpack step stl
+    @just run-sub bled-stamp step stl
+
+cases: models
+    @just run-sub bled-badge case
