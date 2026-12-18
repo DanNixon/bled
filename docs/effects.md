@@ -54,6 +54,7 @@ Preset files use exactly the same byte layout in their `command` and `parameters
 A preset is a JSON file that names an effect module and supplies initial command and parameter bytes.
 Presets are loaded in place of a module path from the **Effects** panel, or referenced from a playlist.
 Bundled presets live in the same directory as their `.wasm` effect module and refer to it with a relative `module` path (`<name>.wasm`), so they only need updating if moved to a different directory than the module.
+In the **Effects** panel, you can save the current command and parameter buffer values as a preset directly to the device SD card or copy the preset JSON to the clipboard.
 The full JSON format is documented in [Effect Presets](./configuration-files.md#effect-presets).
 
 ## Playlists

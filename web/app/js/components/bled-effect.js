@@ -1,3 +1,4 @@
+import * as bled from '../../pkg/bled_wasm.js';
 import { escapeHtml } from '../utils/formatters.js';
 import { log } from '../services/logger.js';
 
@@ -250,6 +251,33 @@ function joinPath(dir, name) {
   return `${dir.replace(/\/+$/, '')}/${name.replace(/^\/+/, '')}` || `/${name}`;
 }
 
+function parentDir(path) {
+  const normalized = String(path ?? '').replace(/\/+$/, '');
+  const lastSlash = normalized.lastIndexOf('/');
+  if (lastSlash <= 0) return '/';
+  return normalized.slice(0, lastSlash);
+}
+
+function baseName(path) {
+  const normalized = String(path ?? '').replace(/\/+$/, '');
+  const lastSlash = normalized.lastIndexOf('/');
+  return lastSlash === -1 ? normalized : normalized.slice(lastSlash + 1);
+}
+
+function resolveRelativePath(baseFilePath, targetPath) {
+  const target = String(targetPath ?? '').trim();
+  if (target.startsWith('/')) return target;
+  const lastSlash = String(baseFilePath ?? '').lastIndexOf('/');
+  const prefix = lastSlash === -1 ? '' : String(baseFilePath).slice(0, lastSlash + 1);
+  return `${prefix}${target}`;
+}
+
+function slugifyPresetName(name) {
+  return Array.from(String(name ?? '').trim().toLowerCase(), (ch) =>
+    /^[a-z0-9_-]$/.test(ch) ? ch : '-'
+  ).join('');
+}
+
 function formatFieldType(ty) {
   if (typeof ty === 'string') {
     const names = {
@@ -353,6 +381,8 @@ export class BledEffect extends HTMLElement {
     super();
     this._manifest = null;
     this._lastEffectPath = null;
+    this._activeModulePath = '';
+    this._presetPathCustomized = false;
     this._buffers = {
       command: new Uint8Array(0),
       parameters: new Uint8Array(0),
@@ -400,7 +430,7 @@ export class BledEffect extends HTMLElement {
 
         <div class="form-row">
           <div class="form-group" style="flex:1; min-width:220px;">
-            <label for="effectPath">Wasm module path</label>
+            <label for="effectPath">Effect module or preset path</label>
             <input id="effectPath" type="text" maxlength="64" placeholder="/effects/demo/demo.wasm">
           </div>
           <button class="btn btn-primary btn-sm" data-action="load">Load effect</button>
@@ -411,11 +441,11 @@ export class BledEffect extends HTMLElement {
             <label for="effectDirectory">Browse directory</label>
             <input id="effectDirectory" type="text" value="/" maxlength="64">
           </div>
-          <button class="btn btn-secondary btn-sm" data-action="browse">List Wasm modules</button>
+          <button class="btn btn-secondary btn-sm" data-action="browse">List effects &amp; presets</button>
           <span class="card-subtitle" data-role="active">No active effect loaded.</span>
         </div>
         <div class="dir-table-wrap" data-role="module-list">
-          <div class="dir-empty">Browse a directory to find Wasm effect modules.</div>
+          <div class="dir-empty">Browse a directory to find Wasm effect modules and JSON presets.</div>
         </div>
 
         <div class="effect-buffers">
@@ -444,6 +474,25 @@ export class BledEffect extends HTMLElement {
             </div>
           </div>
         </div>
+
+        <div class="effect-preset-save">
+          <div>
+            <span class="card-title" style="font-size:0.95rem;">Save as preset</span>
+            <span class="card-subtitle" style="display:block;">Save the current command and parameter buffer values as a preset JSON file on the SD card or copy its JSON to the clipboard.</span>
+          </div>
+          <div class="form-row" style="margin-top:0.5rem;">
+            <div class="form-group" style="flex:1; min-width:160px;">
+              <label for="presetName">Preset name (max 16 B)</label>
+              <input id="presetName" type="text" maxlength="16" placeholder="My Preset">
+            </div>
+            <div class="form-group" style="flex:2; min-width:220px;">
+              <label for="presetPath">Preset file path on SD card</label>
+              <input id="presetPath" type="text" maxlength="64" placeholder="/effects/demo/my-preset.json">
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-action="save-preset" disabled>Save preset to SD card</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-preset" disabled>Copy preset JSON</button>
+          </div>
+        </div>
       </section>`;
 
     this.pathInput = this.querySelector('#effectPath');
@@ -458,6 +507,10 @@ export class BledEffect extends HTMLElement {
     this.parameterLength = this.querySelector('[data-role="parameter-length"]');
     this.commandDescription = this.querySelector('[data-role="command-description"]');
     this.parameterDescription = this.querySelector('[data-role="parameter-description"]');
+    this.presetNameInput = this.querySelector('#presetName');
+    this.presetPathInput = this.querySelector('#presetPath');
+    this.savePresetButton = this.querySelector('[data-action="save-preset"]');
+    this.copyPresetButton = this.querySelector('[data-action="copy-preset"]');
 
     this.addEventListener('click', (event) => {
       const action = event.target.closest('[data-action]')?.dataset.action;
@@ -471,6 +524,8 @@ export class BledEffect extends HTMLElement {
         'write-command': () => this.writeBuffer('command'),
         'read-parameters': () => this.readBuffer('parameters'),
         'write-parameters': () => this.writeBuffer('parameters'),
+        'save-preset': () => this.savePresetToSd(),
+        'copy-preset': () => this.copyPresetJson(),
       };
       operations[action]?.();
     });
@@ -486,6 +541,10 @@ export class BledEffect extends HTMLElement {
 
     this.commandInput.addEventListener('input', () => this._onRawHexInput('command'));
     this.parametersInput.addEventListener('input', () => this._onRawHexInput('parameters'));
+    this.presetNameInput.addEventListener('input', () => this._onPresetNameInput());
+    this.presetPathInput.addEventListener('input', () => {
+      this._presetPathCustomized = Boolean(this.presetPathInput.value.trim());
+    });
 
     if (this.device) this.refresh();
   }
@@ -717,6 +776,7 @@ export class BledEffect extends HTMLElement {
       this.pathInput.value = path;
       this.activeLabel.textContent = path ? `Active: ${path}` : 'No active effect loaded.';
       if (!path) {
+        this._activeModulePath = '';
         this._buffers.command = new Uint8Array(0);
         this._buffers.parameters = new Uint8Array(0);
         this._expectedLengths.command = null;
@@ -729,8 +789,19 @@ export class BledEffect extends HTMLElement {
         this.parametersInput.classList.remove('is-invalid');
         this.commandRawDetails.open = false;
         this.parameterRawDetails.open = false;
+        this._updatePresetControls(false);
         return;
       }
+
+      if (effectChanged) {
+        this._activeModulePath = await this._resolveActiveModulePath(path);
+        if (!this._presetPathCustomized) {
+          this._syncSuggestedPresetPath();
+        }
+      } else if (!this._activeModulePath) {
+        this._activeModulePath = await this._resolveActiveModulePath(path);
+      }
+      this._updatePresetControls(true);
 
       const commandLength = await this.device.readEffectCommandLength();
       const command = await this.device.readEffectCommand();
@@ -781,11 +852,18 @@ export class BledEffect extends HTMLElement {
     this.moduleList.innerHTML = '<div class="dir-empty">Searching…</div>';
     try {
       const entries = await this.device.listDirectory(directory);
-      const modules = entries.filter((entry) =>
-        entry.kind !== 'Directory' && entry.name.toLowerCase().endsWith('.wasm')
-      );
+      const modules = entries.filter((entry) => {
+        if (entry.kind === 'Directory') return false;
+        const lower = entry.name.toLowerCase();
+        if (lower.endsWith('.wasm')) return true;
+        if (lower.endsWith('.json')) {
+          const full = joinPath(directory, entry.name).toLowerCase();
+          return full !== '/fixtures.json' && full !== '/fixtures-old.json' && full !== '/playlist.json';
+        }
+        return false;
+      });
       if (modules.length === 0) {
-        this.moduleList.innerHTML = '<div class="dir-empty">No Wasm modules found in this directory.</div>';
+        this.moduleList.innerHTML = '<div class="dir-empty">No Wasm modules or JSON presets found in this directory.</div>';
         return;
       }
       this.moduleList.innerHTML = `<ul class="effect-module-list">${modules.map((entry) => {
@@ -797,7 +875,7 @@ export class BledEffect extends HTMLElement {
       });
     } catch (error) {
       this.moduleList.innerHTML = `<div class="dir-empty">${escapeHtml(error.message)}</div>`;
-      log(`Failed to list Wasm modules in "${directory}": ${error.message}`, 'error');
+      log(`Failed to list effects in "${directory}": ${error.message}`, 'error');
     }
   }
 
@@ -837,6 +915,143 @@ export class BledEffect extends HTMLElement {
       await this.refresh();
     } catch (error) {
       log(`Could not write effect ${kind}: ${error.message}`, 'error');
+    }
+  }
+
+  _updatePresetControls(hasActiveEffect) {
+    if (this.savePresetButton) this.savePresetButton.disabled = !hasActiveEffect;
+    if (this.copyPresetButton) this.copyPresetButton.disabled = !hasActiveEffect;
+  }
+
+  _onPresetNameInput() {
+    if (!this._presetPathCustomized) {
+      this._syncSuggestedPresetPath();
+    }
+  }
+
+  _syncSuggestedPresetPath() {
+    if (!this.presetPathInput) return;
+    const slug = slugifyPresetName(this.presetNameInput?.value ?? '');
+    if (!slug) {
+      this.presetPathInput.value = '';
+      return;
+    }
+    const basePath = this._activeModulePath || this._lastEffectPath || '';
+    const dir = basePath ? parentDir(basePath) : '/effects';
+    this.presetPathInput.value = joinPath(dir, `${slug}.json`);
+  }
+
+  async _resolveActiveModulePath(activePath) {
+    if (!activePath) return '';
+    if (activePath.toLowerCase().endsWith('.wasm')) {
+      return activePath;
+    }
+    if (activePath.toLowerCase().endsWith('.json')) {
+      try {
+        const presetBytes = await this.device.readFile(activePath);
+        const preset = bled.decode_effect_preset(presetBytes);
+        if (!this.presetNameInput.value.trim() && preset?.name) {
+          this.presetNameInput.value = preset.name;
+        }
+        if (preset?.module) {
+          return resolveRelativePath(activePath, preset.module);
+        }
+      } catch (error) {
+        log(`Could not resolve preset module for "${activePath}": ${error.message}`, 'error');
+      }
+    }
+    return activePath;
+  }
+
+  _readValidatedBufferForPreset(kind) {
+    if (this._fieldErrors[kind]?.size > 0) {
+      const firstError = this._fieldErrors[kind].values().next().value;
+      throw new Error(firstError);
+    }
+    const input = this._rawInputFor(kind);
+    const bytes = parseHex(input.value);
+    const expected = this._expectedLengths[kind];
+    if (expected != null && bytes.length !== expected) {
+      throw new Error(`The ${kind} buffer requires exactly ${expected} byte(s), got ${bytes.length}.`);
+    }
+    return bytes;
+  }
+
+  async _buildPresetBytes(targetPresetPath = null) {
+    if (!this._lastEffectPath) {
+      throw new Error('Load an effect before saving a preset.');
+    }
+    const name = this.presetNameInput.value.trim();
+    if (!name) {
+      throw new Error('Enter a preset name (1 to 16 bytes).');
+    }
+    const maxNameLen = bled.max_name_len();
+    if (textEncoder.encode(name).length > maxNameLen) {
+      throw new Error(`Preset name exceeds ${maxNameLen} UTF-8 bytes.`);
+    }
+
+    const moduleFullPath = this._activeModulePath || (await this._resolveActiveModulePath(this._lastEffectPath));
+    if (!moduleFullPath || !moduleFullPath.toLowerCase().endsWith('.wasm')) {
+      throw new Error('Could not determine the underlying .wasm module path for this effect.');
+    }
+
+    let moduleField = moduleFullPath;
+    if (targetPresetPath) {
+      if (parentDir(targetPresetPath) === parentDir(moduleFullPath)) {
+        moduleField = baseName(moduleFullPath);
+      }
+    } else {
+      moduleField = baseName(moduleFullPath);
+    }
+
+    const command = this._readValidatedBufferForPreset('command');
+    const parameters = this._readValidatedBufferForPreset('parameters');
+
+    return bled.encode_effect_preset(name, moduleField, command, parameters);
+  }
+
+  async savePresetToSd() {
+    try {
+      let presetPath = this.presetPathInput.value.trim();
+      if (!presetPath) {
+        this._syncSuggestedPresetPath();
+        presetPath = this.presetPathInput.value.trim();
+      }
+      if (!presetPath) {
+        throw new Error('Enter a preset file path on the SD card.');
+      }
+      if (!presetPath.startsWith('/')) {
+        presetPath = `/${presetPath}`;
+        this.presetPathInput.value = presetPath;
+      }
+      if (!presetPath.toLowerCase().endsWith('.json')) {
+        throw new Error('Preset file path must end with ".json".');
+      }
+      const maxPathLen = bled.max_path_len();
+      if (textEncoder.encode(presetPath).length > maxPathLen) {
+        throw new Error(`Preset file path exceeds ${maxPathLen} UTF-8 bytes.`);
+      }
+
+      const jsonBytes = await this._buildPresetBytes(presetPath);
+      await this.device.writeFile(presetPath, jsonBytes);
+      log(`Saved preset "${this.presetNameInput.value.trim()}" to "${presetPath}".`, 'success');
+    } catch (error) {
+      log(`Failed to save preset: ${error.message}`, 'error');
+    }
+  }
+
+  async copyPresetJson() {
+    try {
+      const targetPath = this.presetPathInput.value.trim() || null;
+      const jsonBytes = await this._buildPresetBytes(targetPath);
+      const jsonText = textDecoder.decode(jsonBytes);
+      if (!globalThis.navigator?.clipboard?.writeText) {
+        throw new Error('Clipboard API is not available in this browser context.');
+      }
+      await globalThis.navigator.clipboard.writeText(jsonText);
+      log(`Copied preset JSON (${jsonBytes.length} B) to clipboard.`, 'success');
+    } catch (error) {
+      log(`Failed to copy preset JSON: ${error.message}`, 'error');
     }
   }
 }

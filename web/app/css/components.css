@@ -213,6 +213,12 @@ pre#log, pre.log-output {
   padding: 0.5rem;
 }
 
+.effect-preset-save {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--card-border);
+}
+
 /* Directory listing */
 
 .dir-section {

@@ -96,6 +96,53 @@ pub fn decode_effect_preset(data: &[u8]) -> Result<JsValue, JsError> {
         .map_err(|e| JsError::new(&format!("failed to serialize EffectPreset: {e}")))
 }
 
+/// Pure Rust validation and JSON encoding of an `EffectPreset`.
+pub fn internal_encode_effect_preset(
+    name: &str,
+    module: &str,
+    command: &[u8],
+    parameters: &[u8],
+) -> Result<Vec<u8>, String> {
+    if name.is_empty() {
+        return Err("preset name cannot be empty".to_string());
+    }
+    if module.is_empty() {
+        return Err("module path cannot be empty".to_string());
+    }
+    let name: bled_core::NameString = name
+        .try_into()
+        .map_err(|_| "preset name must be 1 to 16 UTF-8 bytes".to_string())?;
+    let module: bled_core::PathString = module
+        .try_into()
+        .map_err(|_| "module path must be 1 to 64 UTF-8 bytes".to_string())?;
+    let command = command
+        .try_into()
+        .map_err(|_| "command buffer exceeds maximum preset size of 512 bytes".to_string())?;
+    let parameters = parameters
+        .try_into()
+        .map_err(|_| "parameter buffer exceeds maximum preset size of 512 bytes".to_string())?;
+
+    let preset = bled_core::effect::EffectPreset::new(name, module, command, parameters);
+    let mut buf = vec![0u8; bled_core::effect::MAX_EFFECT_PRESET_JSON_SIZE];
+    let len = bled_core::io::encode_json(&preset, &mut buf)
+        .map_err(|e| format!("failed to encode EffectPreset as JSON: {e}"))?;
+    buf.truncate(len);
+    Ok(buf)
+}
+
+/// Validates and encodes an `EffectPreset` into JSON bytes.
+#[wasm_bindgen]
+pub fn encode_effect_preset(
+    name: &str,
+    module: &str,
+    command: &[u8],
+    parameters: &[u8],
+) -> Result<Uint8Array, JsError> {
+    let encoded = internal_encode_effect_preset(name, module, command, parameters)
+        .map_err(|e| JsError::new(&e))?;
+    Ok(Uint8Array::from(encoded.as_slice()))
+}
+
 /// Computes the linear pixel index within a 2D matrix fixture at `(x, y)`.
 #[wasm_bindgen]
 pub fn matrix_pixel_index(matrix: JsValue, x: i32, y: i32) -> Result<Option<u32>, JsError> {
@@ -267,5 +314,23 @@ mod tests {
         assert_eq!(preset.module().as_str(), "span_painter.wasm");
         assert_eq!(preset.command().as_slice(), &[1, 0, 0]);
         assert_eq!(preset.parameters().as_slice(), &[255, 0, 255]);
+    }
+
+    #[test]
+    fn test_effect_preset_encoding() {
+        let encoded =
+            internal_encode_effect_preset("Pink Painter", "span_painter.wasm", &[1, 0], &[255, 0])
+                .unwrap();
+        let decoded = internal_decode_effect_preset(&encoded).unwrap();
+        assert_eq!(decoded.name().as_str(), "Pink Painter");
+        assert_eq!(decoded.module().as_str(), "span_painter.wasm");
+        assert_eq!(decoded.command().as_slice(), &[1, 0]);
+        assert_eq!(decoded.parameters().as_slice(), &[255, 0]);
+
+        assert!(internal_encode_effect_preset("", "demo.wasm", &[], &[]).is_err());
+        assert!(internal_encode_effect_preset("0123456789abcdefX", "demo.wasm", &[], &[]).is_err());
+        assert!(internal_encode_effect_preset("Demo", "", &[], &[]).is_err());
+        assert!(internal_encode_effect_preset("Demo", "demo.wasm", &[0; 513], &[]).is_err());
+        assert!(internal_encode_effect_preset("Demo", "demo.wasm", &[], &[0; 513]).is_err());
     }
 }
