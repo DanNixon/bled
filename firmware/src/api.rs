@@ -124,7 +124,7 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
         Request::EffectManifestStat => {
             match effect::with_active_effect_manifest(|manifest| {
                 manifest
-                    .map(|(_, bytes)| bytes.len() as u64)
+                    .map(|bytes| bytes.len() as u64)
                     .ok_or(ApiError::NoActiveEffect)
             })
             .await
@@ -135,12 +135,7 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
         }
         Request::EffectManifestRead { offset, length } => {
             match effect::with_active_effect_manifest(|manifest| {
-                read_window(
-                    manifest.map(|(_, bytes)| bytes),
-                    offset,
-                    length,
-                    ApiError::NoActiveEffect,
-                )
+                read_window(manifest, offset, length, ApiError::NoActiveEffect)
             })
             .await
             {
