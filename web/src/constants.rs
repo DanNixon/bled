@@ -78,6 +78,11 @@ pub fn max_playlist_postcard_size() -> usize {
 }
 
 #[wasm_bindgen]
+pub fn max_effect_preset_json_size() -> usize {
+    bled_core::effect::MAX_EFFECT_PRESET_JSON_SIZE
+}
+
+#[wasm_bindgen]
 pub fn abi_version() -> i32 {
     bled_core::effect::abi::VERSION
 }
