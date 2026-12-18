@@ -21,17 +21,8 @@ pub(crate) async fn reload_fixtures(sd: &SdCardStorage) {
         super::load_with_buf(sd, &mut buf).await
     };
     info!("Reloaded fixtures: {}", fixtures);
-    let active_effect = crate::effect::unload_active_effect().await;
     crate::leds::reconfigure(&fixtures).await;
     *FIXTURES.lock().await = fixtures;
-    if let Some(path) = active_effect
-        && crate::effect::activate_effect_direct(sd, Some(path))
-            .await
-            .is_err()
-    {
-        warn!("Failed to reload active effect after fixture reload");
-        crate::effect::handle_playlist_entry_failure(sd).await;
-    }
 }
 
 pub(crate) async fn with_fixtures<R>(operation: impl FnOnce(&Fixtures) -> R) -> R {

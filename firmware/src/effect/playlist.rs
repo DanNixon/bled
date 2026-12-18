@@ -1,9 +1,7 @@
 use super::active::{activate_effect_direct, unload_active_effect};
+use crate::sdcard::SdCardStorage;
 use bled_core::{
-    PathString,
-    api::ActivePlaylistInfo,
-    effect::{EffectPlaylist, NextPlaylistEntryAction},
-    util::resolve_relative_path,
+    PathString, api::ActivePlaylistInfo, effect::EffectPlaylist, util::resolve_relative_path,
 };
 use defmt::{debug, info, warn};
 use embassy_rp::clocks::RoscRng;
@@ -17,27 +15,72 @@ struct ActivePlaylist {
     entry_started_at: Instant,
 }
 
+impl ActivePlaylist {
+    fn new(path: PathString, playlist: EffectPlaylist) -> Self {
+        if playlist.is_empty() {
+            info!("Loaded empty playlist: {}", path.as_str());
+        } else {
+            info!(
+                "Loaded playlist '{}' with {} entries",
+                path.as_str(),
+                playlist.len()
+            );
+        }
+        Self {
+            path,
+            playlist,
+            position: None,
+            entry_started_at: Instant::now(),
+        }
+    }
+
+    /// Returns the remaining time in milliseconds for the current entry, if it has a finite duration.
+    fn remaining_ms(&self, now: Instant) -> Option<u64> {
+        let pos = self.position?;
+        let entry = self.playlist.get(pos)?;
+        let duration = (*entry.duration())?;
+        let duration_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+        let elapsed_ms = now.duration_since(self.entry_started_at).as_millis();
+        Some(duration_ms.saturating_sub(elapsed_ms))
+    }
+
+    /// Resolves the next playlist index according to the current entry's `after` action.
+    fn next_index(&self) -> Option<usize> {
+        let current_index = self.position?;
+        let entry = self.playlist.get(current_index)?;
+        let mut rng = RoscRng;
+        entry
+            .after()
+            .resolve_index(current_index, self.playlist.len(), &mut rng)
+    }
+
+    /// Removes the entry at `index` and resolves the next entry index.
+    fn remove_entry(&mut self, index: usize) -> Option<usize> {
+        if index >= self.playlist.len() {
+            return None;
+        }
+        let removed = self.playlist.remove(index);
+        let mut rng = RoscRng;
+        removed
+            .after()
+            .resolve_index_after_removal(index, self.playlist.len(), &mut rng)
+    }
+}
+
 static ACTIVE_PLAYLIST: Mutex<CriticalSectionRawMutex, Option<ActivePlaylist>> = Mutex::new(None);
 
 #[inline(never)]
-pub(super) async fn load_default_playlist(sd: &crate::sdcard::SdCardStorage) {
+pub(super) async fn load_default_playlist(sd: &SdCardStorage) {
     let Ok(path) = PathString::try_from(crate::config::DEFAULT_PLAYLIST_PATH) else {
         return;
     };
-    let _ = unload_active_effect().await;
-    let has_entries = {
-        let mut guard = ACTIVE_PLAYLIST.lock().await;
-        let playlist = crate::config::load_default_playlist(sd).await;
-        set_active_playlist(&mut guard, path, playlist)
-    };
-    if has_entries {
-        load_playlist_entry_at(sd, 0).await;
-    }
+    let playlist = crate::config::load_default_playlist(sd).await;
+    start_playlist(sd, path, playlist).await;
 }
 
 #[inline(never)]
 pub(super) async fn activate_playlist_direct(
-    sd: &crate::sdcard::SdCardStorage,
+    sd: &SdCardStorage,
     path: Option<PathString>,
 ) -> Result<(), ()> {
     let Some(path) = path else {
@@ -46,44 +89,22 @@ pub(super) async fn activate_playlist_direct(
         return Ok(());
     };
 
-    let has_entries = {
-        let mut guard = ACTIVE_PLAYLIST.lock().await;
-        let playlist = crate::config::load_playlist_from_path(sd, path.as_str()).await?;
-        set_active_playlist(&mut guard, path, playlist)
-    };
+    let playlist = crate::config::load_playlist_from_path(sd, path.as_str()).await?;
+    start_playlist(sd, path, playlist).await;
+    Ok(())
+}
+
+async fn start_playlist(sd: &SdCardStorage, path: PathString, playlist: EffectPlaylist) {
+    let has_entries = !playlist.is_empty();
+    *ACTIVE_PLAYLIST.lock().await = Some(ActivePlaylist::new(path, playlist));
     let _ = unload_active_effect().await;
     if has_entries {
         load_playlist_entry_at(sd, 0).await;
     }
-    Ok(())
 }
 
 pub(super) async fn unload_active_playlist() {
     *ACTIVE_PLAYLIST.lock().await = None;
-}
-
-fn set_active_playlist(
-    active_playlist: &mut Option<ActivePlaylist>,
-    path: PathString,
-    playlist: EffectPlaylist,
-) -> bool {
-    let has_entries = !playlist.is_empty();
-    if has_entries {
-        info!(
-            "Loaded playlist '{}' with {} entries",
-            path.as_str(),
-            playlist.len()
-        );
-    } else {
-        info!("Loaded empty playlist: {}", path.as_str());
-    }
-    *active_playlist = Some(ActivePlaylist {
-        path,
-        playlist,
-        position: None,
-        entry_started_at: Instant::now(),
-    });
-    has_entries
 }
 
 /// Attempts to load the playlist entry at `target_index`.
@@ -92,9 +113,9 @@ fn set_active_playlist(
 /// action is evaluated to select the next entry. If the playlist becomes empty, the
 /// playlist and active effect are unloaded.
 #[inline(never)]
-async fn load_playlist_entry_at(sd: &crate::sdcard::SdCardStorage, mut target_index: usize) {
+async fn load_playlist_entry_at(sd: &SdCardStorage, mut target_index: usize) {
     loop {
-        let candidate = {
+        let (index, playlist_path, entry_path) = {
             let mut guard = ACTIVE_PLAYLIST.lock().await;
             let Some(active) = guard.as_mut() else {
                 return;
@@ -110,10 +131,7 @@ async fn load_playlist_entry_at(sd: &crate::sdcard::SdCardStorage, mut target_in
             (index, active.path.clone(), entry.path().clone())
         };
 
-        let (index, playlist_path, entry_path) = candidate;
-
-        let resolved_res = resolve_relative_path(playlist_path.as_str(), entry_path.as_str());
-        let load_ok = match resolved_res {
+        let load_ok = match resolve_relative_path(playlist_path.as_str(), entry_path.as_str()) {
             Ok(resolved_path) => activate_effect_direct(sd, Some(resolved_path))
                 .await
                 .is_ok(),
@@ -124,8 +142,7 @@ async fn load_playlist_entry_at(sd: &crate::sdcard::SdCardStorage, mut target_in
         };
 
         if load_ok {
-            let mut guard = ACTIVE_PLAYLIST.lock().await;
-            if let Some(active) = guard.as_mut() {
+            if let Some(active) = ACTIVE_PLAYLIST.lock().await.as_mut() {
                 active.position = Some(index);
                 active.entry_started_at = Instant::now();
             }
@@ -153,14 +170,7 @@ async fn load_playlist_entry_at(sd: &crate::sdcard::SdCardStorage, mut target_in
 async fn remove_failed_playlist_entry(index: usize) -> Option<usize> {
     let mut guard = ACTIVE_PLAYLIST.lock().await;
     let active = guard.as_mut()?;
-    if index >= active.playlist.len() {
-        return None;
-    }
-    let removed = active.playlist.remove(index);
-    let after_action = *removed.after();
-    let remaining_len = active.playlist.len();
-    let mut rng = RoscRng;
-    match after_action.resolve_index_after_removal(index, remaining_len, &mut rng) {
+    match active.remove_entry(index) {
         Some(next) => Some(next),
         None => {
             info!("Playlist is now empty after removing failed entry, unloading playlist");
@@ -174,11 +184,13 @@ async fn remove_failed_playlist_entry(index: usize) -> Option<usize> {
 
 /// Removes the currently active playlist entry after a runtime failure and advances to the next entry.
 #[inline(never)]
-pub(crate) async fn handle_playlist_entry_failure(sd: &crate::sdcard::SdCardStorage) {
-    let current_index = {
-        let guard = ACTIVE_PLAYLIST.lock().await;
-        guard.as_ref().and_then(|active| active.position)
-    };
+pub(super) async fn handle_playlist_entry_failure(sd: &SdCardStorage) {
+    let current_index = ACTIVE_PLAYLIST
+        .lock()
+        .await
+        .as_ref()
+        .and_then(|active| active.position);
+
     let Some(index) = current_index else {
         return;
     };
@@ -191,63 +203,29 @@ pub(crate) async fn handle_playlist_entry_failure(sd: &crate::sdcard::SdCardStor
     }
 }
 
-/// Advances the active playlist from its current position using the current entry's `after` action.
-#[inline(never)]
-async fn advance_playlist(sd: &crate::sdcard::SdCardStorage) {
+/// Checks if the current playlist entry's duration has elapsed, and if so, advances to the next entry.
+pub(super) async fn check_playlist_duration(sd: &SdCardStorage, now: Instant) {
     let next_index = {
         let guard = ACTIVE_PLAYLIST.lock().await;
-        let Some(active) = guard.as_ref() else {
-            return;
-        };
-        let Some(current_index) = active.position else {
-            return;
-        };
-        let Some(entry) = active.playlist.get(current_index) else {
-            return;
-        };
-        let action: NextPlaylistEntryAction = *entry.after();
-        let mut rng = RoscRng;
-        match action.resolve_index(current_index, active.playlist.len(), &mut rng) {
-            Some(next) => next,
-            None => return,
+        match guard.as_ref() {
+            Some(active) if active.remaining_ms(now) == Some(0) => active.next_index(),
+            _ => None,
         }
     };
 
-    load_playlist_entry_at(sd, next_index).await;
-}
-
-/// Checks if the current playlist entry's duration has elapsed, and if so, advances to the next entry.
-pub(super) async fn check_playlist_duration(sd: &crate::sdcard::SdCardStorage, now: Instant) {
-    let expired = {
-        let guard = ACTIVE_PLAYLIST.lock().await;
-        if let Some(active) = guard.as_ref()
-            && let Some(pos) = active.position
-            && let Some(entry) = active.playlist.get(pos)
-            && let Some(duration) = entry.duration()
-        {
-            let duration_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
-            now.duration_since(active.entry_started_at).as_millis() >= duration_ms
-        } else {
-            false
-        }
-    };
-
-    if expired {
+    if let Some(next_index) = next_index {
         debug!("Playlist entry duration elapsed, advancing playlist");
-        advance_playlist(sd).await;
+        load_playlist_entry_at(sd, next_index).await;
     }
 }
 
 /// Returns the remaining time in milliseconds for the active playlist entry, if it has a finite duration.
 pub(super) async fn playlist_remaining_ms(now: Instant) -> Option<u64> {
-    let guard = ACTIVE_PLAYLIST.lock().await;
-    let active = guard.as_ref()?;
-    let pos = active.position?;
-    let entry = active.playlist.get(pos)?;
-    let duration = (*entry.duration())?;
-    let duration_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
-    let elapsed_ms = now.duration_since(active.entry_started_at).as_millis();
-    Some(duration_ms.saturating_sub(elapsed_ms))
+    ACTIVE_PLAYLIST
+        .lock()
+        .await
+        .as_ref()
+        .and_then(|active| active.remaining_ms(now))
 }
 
 pub(crate) async fn active_playlist_info() -> Option<ActivePlaylistInfo> {
