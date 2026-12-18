@@ -1,10 +1,6 @@
 import { escapeHtml } from '../utils/formatters.js';
 import { log } from '../services/logger.js';
 
-function joinPath(dir, name) {
-  return `${dir.replace(/\/+$/, '')}/${name.replace(/^\/+/, '')}` || `/${name}`;
-}
-
 function formatDuration(durationMs) {
   if (durationMs == null) return 'Indefinite';
   const ms = Number(durationMs);
@@ -69,17 +65,7 @@ export class BledPlaylist extends HTMLElement {
           <button class="btn btn-primary btn-sm" data-action="load">Load playlist</button>
           <button class="btn btn-secondary btn-sm" data-action="unload">Unload</button>
         </div>
-        <div class="form-row">
-          <div class="form-group" style="flex:1; min-width:180px;">
-            <label for="playlistDirectory">Browse directory</label>
-            <input id="playlistDirectory" type="text" value="/" maxlength="64">
-          </div>
-          <button class="btn btn-secondary btn-sm" data-action="browse">List JSON files</button>
-          <span class="card-subtitle" data-role="active">No active playlist loaded.</span>
-        </div>
-        <div class="dir-table-wrap" data-role="file-list">
-          <div class="dir-empty">Browse a directory to find playlist JSON files.</div>
-        </div>
+        <span class="card-subtitle" data-role="active">No active playlist loaded.</span>
 
         <div class="form-group" style="margin-top: 1rem;">
           <label>Active in-memory playlist (<span data-role="entry-count">0</span> entries)</label>
@@ -90,9 +76,7 @@ export class BledPlaylist extends HTMLElement {
       </section>`;
 
     this.pathInput = this.querySelector('#playlistPath');
-    this.directoryInput = this.querySelector('#playlistDirectory');
     this.activeLabel = this.querySelector('[data-role="active"]');
-    this.fileList = this.querySelector('[data-role="file-list"]');
     this.entryCount = this.querySelector('[data-role="entry-count"]');
     this.entriesContainer = this.querySelector('[data-role="playlist-entries"]');
 
@@ -103,7 +87,6 @@ export class BledPlaylist extends HTMLElement {
         refresh: () => this.refresh(),
         load: () => this.loadPlaylist(),
         unload: () => this.unloadPlaylist(),
-        browse: () => this.browsePlaylists(),
       };
       operations[action]?.();
     });
@@ -193,31 +176,6 @@ export class BledPlaylist extends HTMLElement {
       await this.refresh();
     } catch (error) {
       log(`Failed to unload playlist: ${error.message}`, 'error');
-    }
-  }
-
-  async browsePlaylists() {
-    const directory = this.directoryInput.value.trim() || '/';
-    this.fileList.innerHTML = '<div class="dir-empty">Searching…</div>';
-    try {
-      const entries = await this.device.listDirectory(directory);
-      const files = entries.filter((entry) =>
-        entry.kind !== 'Directory' && entry.name.toLowerCase().endsWith('.json')
-      );
-      if (files.length === 0) {
-        this.fileList.innerHTML = '<div class="dir-empty">No JSON files found in this directory.</div>';
-        return;
-      }
-      this.fileList.innerHTML = `<ul class="effect-module-list">${files.map((entry) => {
-        const path = joinPath(directory, entry.name);
-        return `<li><button type="button" class="btn btn-secondary btn-sm" data-playlist="${escapeHtml(path)}">${escapeHtml(path)}</button></li>`;
-      }).join('')}</ul>`;
-      this.fileList.querySelectorAll('[data-playlist]').forEach((button) => {
-        button.addEventListener('click', () => { this.pathInput.value = button.dataset.playlist; });
-      });
-    } catch (error) {
-      this.fileList.innerHTML = `<div class="dir-empty">${escapeHtml(error.message)}</div>`;
-      log(`Failed to list JSON files in "${directory}": ${error.message}`, 'error');
     }
   }
 }

@@ -436,17 +436,7 @@ export class BledEffect extends HTMLElement {
           <button class="btn btn-primary btn-sm" data-action="load">Load effect</button>
           <button class="btn btn-secondary btn-sm" data-action="unload">Unload</button>
         </div>
-        <div class="form-row">
-          <div class="form-group" style="flex:1; min-width:180px;">
-            <label for="effectDirectory">Browse directory</label>
-            <input id="effectDirectory" type="text" value="/" maxlength="64">
-          </div>
-          <button class="btn btn-secondary btn-sm" data-action="browse">List effects &amp; presets</button>
-          <span class="card-subtitle" data-role="active">No active effect loaded.</span>
-        </div>
-        <div class="dir-table-wrap" data-role="module-list">
-          <div class="dir-empty">Browse a directory to find Wasm effect modules and JSON presets.</div>
-        </div>
+        <span class="card-subtitle" data-role="active">No active effect loaded.</span>
 
         <div class="effect-buffers">
           <div class="form-group">
@@ -496,13 +486,11 @@ export class BledEffect extends HTMLElement {
       </section>`;
 
     this.pathInput = this.querySelector('#effectPath');
-    this.directoryInput = this.querySelector('#effectDirectory');
     this.commandInput = this.querySelector('#effectCommand');
     this.parametersInput = this.querySelector('#effectParameters');
     this.commandRawDetails = this.querySelector('[data-role="command-raw-details"]');
     this.parameterRawDetails = this.querySelector('[data-role="parameter-raw-details"]');
     this.activeLabel = this.querySelector('[data-role="active"]');
-    this.moduleList = this.querySelector('[data-role="module-list"]');
     this.commandLength = this.querySelector('[data-role="command-length"]');
     this.parameterLength = this.querySelector('[data-role="parameter-length"]');
     this.commandDescription = this.querySelector('[data-role="command-description"]');
@@ -519,7 +507,6 @@ export class BledEffect extends HTMLElement {
         refresh: () => this.refresh(),
         load: () => this.loadEffect(),
         unload: () => this.unloadEffect(),
-        browse: () => this.browseModules(),
         'read-command': () => this.readBuffer('command'),
         'write-command': () => this.writeBuffer('command'),
         'read-parameters': () => this.readBuffer('parameters'),
@@ -844,38 +831,6 @@ export class BledEffect extends HTMLElement {
       await this.refresh();
     } catch (error) {
       log(`Failed to unload effect: ${error.message}`, 'error');
-    }
-  }
-
-  async browseModules() {
-    const directory = this.directoryInput.value.trim() || '/';
-    this.moduleList.innerHTML = '<div class="dir-empty">Searching…</div>';
-    try {
-      const entries = await this.device.listDirectory(directory);
-      const modules = entries.filter((entry) => {
-        if (entry.kind === 'Directory') return false;
-        const lower = entry.name.toLowerCase();
-        if (lower.endsWith('.wasm')) return true;
-        if (lower.endsWith('.json')) {
-          const full = joinPath(directory, entry.name).toLowerCase();
-          return full !== '/fixtures.json' && full !== '/fixtures-old.json' && full !== '/playlist.json';
-        }
-        return false;
-      });
-      if (modules.length === 0) {
-        this.moduleList.innerHTML = '<div class="dir-empty">No Wasm modules or JSON presets found in this directory.</div>';
-        return;
-      }
-      this.moduleList.innerHTML = `<ul class="effect-module-list">${modules.map((entry) => {
-        const path = joinPath(directory, entry.name);
-        return `<li><button type="button" class="btn btn-secondary btn-sm" data-module="${escapeHtml(path)}">${escapeHtml(path)}</button></li>`;
-      }).join('')}</ul>`;
-      this.moduleList.querySelectorAll('[data-module]').forEach((button) => {
-        button.addEventListener('click', () => { this.pathInput.value = button.dataset.module; });
-      });
-    } catch (error) {
-      this.moduleList.innerHTML = `<div class="dir-empty">${escapeHtml(error.message)}</div>`;
-      log(`Failed to list effects in "${directory}": ${error.message}`, 'error');
     }
   }
 

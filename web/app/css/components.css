@@ -205,14 +205,6 @@ pre#log, pre.log-output {
   border-color: var(--danger);
 }
 
-.effect-module-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  list-style: none;
-  padding: 0.5rem;
-}
-
 .effect-preset-save {
   margin-top: 1.25rem;
   padding-top: 1rem;
