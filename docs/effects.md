@@ -20,7 +20,7 @@ The web UI's built-in simulator bundles the same effects, so you can try them wi
 With a device connected:
 
 1. Select the device, then **Effects** in the device tree.
-2. Either type a Wasm module path or use **Browse directory** and **List Wasm modules** to find one.
+2. Enter a Wasm module or preset path.
 3. Select **Load effect**.
 4. Use **Unload** to stop the effect.
 
