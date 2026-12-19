@@ -10,6 +10,7 @@ mod buttons;
 mod config;
 mod effect;
 mod leds;
+mod playlist;
 mod power_management;
 mod sdcard;
 mod status;
@@ -104,6 +105,7 @@ async fn main(spawner: Spawner) {
         let sd = SdCardStorage::new(sd);
 
         config::init(&sd).await;
+        config::reload_fixtures(&sd).await;
 
         info!("{}", device_info());
 
@@ -123,7 +125,8 @@ async fn main(spawner: Spawner) {
         spawner.spawn(unwrap!(leds::task(r.led)));
         leds::draw().await;
 
-        spawner.spawn(unwrap!(effect::task(sd)));
+        spawner.spawn(unwrap!(effect::task(sd.clone())));
+        spawner.spawn(unwrap!(playlist::task(sd)));
 
         spawner.spawn(unwrap!(status::task(status_led, p.WATCHDOG)));
     }
