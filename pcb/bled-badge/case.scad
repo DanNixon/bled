@@ -71,9 +71,24 @@ wall_thickness = 2.0;
 // Back wall thickness (mm)
 back_wall_thickness = 2.0;
 
+// Height of the PCB clamping lip above the expanded lower cavity (mm)
+back_lip_height = 1.5;
+
 // Internal depth of the back cavity behind the Badge PCB (Z < 0) for BLED Stamp & LiPo battery (mm).
 // BLED Stamp + USB-C / switches requires ~5.0 mm minimum; 8.0 mm fits a LiPo battery comfortably.
 back_cavity_depth = 8.0;
+
+/* [Battery Access] */
+
+// Remove a section of the back-panel lip to make battery insertion easier
+remove_back_lip = true;
+
+// X-coordinate range of the lip section to remove (mm)
+back_lip_remove_x_min = 0.0;
+back_lip_remove_x_max = 64.0;
+
+// Which side of the back panel to remove the lip from
+back_lip_remove_side = "top"; // [top, bottom]
 
 // Outer corner fillet radius in the XY plane (mm)
 outer_corner_r = 3.5;
@@ -416,12 +431,28 @@ module case_back() {
         translate([cavity_x_min, -stamp_clearance_y / 2, z_back_inner])
             cube([pcb_ledge_x + 1.0, stamp_clearance_y, back_cavity_depth + 0.1]);
 
-        // 3. Expanded lower cavity below the PCB clamping ledges (from z_back_inner to z_split - 1.6)
+        // 3. Expanded lower cavity below the PCB clamping ledges
         // Maximises internal width (full pocket_width) for battery & wiring below the clamping rails
-        if (back_cavity_depth > 1.6) {
+        if (back_cavity_depth > back_lip_height) {
             translate([0, 0, z_back_inner])
-                linear_extrude(height = back_cavity_depth - 1.6)
+                linear_extrude(height = back_cavity_depth - back_lip_height)
                     square([pocket_length - 2 * pcb_ledge_x, pocket_width], center = true);
+        }
+
+        // Optional battery-entry relief through a selected section of one clamping lip
+        if (remove_back_lip) {
+            lip_x_min = min(back_lip_remove_x_min, back_lip_remove_x_max);
+            lip_x_max = max(back_lip_remove_x_min, back_lip_remove_x_max);
+            lip_y_inner = cavity_y_span / 2;
+            lip_y_outer = pocket_width / 2;
+            lip_cut_y = back_lip_remove_side == "top" ? lip_y_inner : -lip_y_outer;
+
+            translate([lip_x_min, lip_cut_y, z_split - back_lip_height])
+                cube([
+                    lip_x_max - lip_x_min,
+                    lip_y_outer - lip_y_inner,
+                    back_lip_height + 0.1
+                ]);
         }
 
         // 4. Sockets in the 4 corners to receive the front-half alignment/insert bosses
