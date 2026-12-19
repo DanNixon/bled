@@ -139,7 +139,7 @@ pin_clip_mount_rotation = 0;
 pin_clip_mount_position = [0, 12];
 
 // Center-to-center spacing of the M2 inserts (mm)
-pin_clip_insert_spacing = 20.0;
+pin_clip_insert_spacing = 19.0;
 
 
 // Distance of screw centers outside the left/right PCB edges in X (mm)
