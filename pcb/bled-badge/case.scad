@@ -243,8 +243,8 @@ z_pcb_back    = 0.0;
 z_pcb_front   = pcb_thickness + pcb_z_clearance;
 z_led_ceiling = z_pcb_front + led_cavity_depth;
 z_front_outer = z_led_ceiling + diffuser_thickness;
-z_split       = z_pcb_back;
-z_back_inner  = -back_cavity_depth;
+z_split       = z_pcb_front;
+z_back_inner  = z_pcb_back - back_cavity_depth;
 z_back_outer  = z_back_inner - back_wall_thickness;
 
 front_shell_height = z_front_outer - z_split;
@@ -295,14 +295,14 @@ module x_slot_prism(x_start, x_end, width_y, height_z, corner_r) {
 }
 
 // ============================================================================
-// Front Half Module (Diffuser + LED Window + PCB Pocket + Heat-Set Bosses)
+// Front Half Module (Diffuser + LED Window + Heat-Set Bosses)
 // ============================================================================
 module case_front() {
     cavity_x_min = -pcb_length / 2 - pcb_xy_clearance;
 
     difference() {
         union() {
-            // Main front shell body from z_split (0.0) to z_front_outer
+            // Main front shell body from the PCB front face to z_front_outer
             chamfered_outer_shell(
                 case_length,
                 case_width,
@@ -333,12 +333,7 @@ module case_front() {
             linear_extrude(height = (z_pcb_front + cap_relief_depth - z_split) + 0.1)
                 square([cap_pocket_x, cap_pocket_y], center = true);
 
-        // 3. Recessed pocket for the Badge PCB (from z_split = 0.0 up to z_pcb_front = 1.65)
-        translate([0, 0, z_split - 0.1])
-            linear_extrude(height = (z_pcb_front - z_split) + 0.1)
-                square([pocket_length, pocket_width], center = true);
-
-        // 4. USB-C cable overmould recess, which extends above the split plane into this half
+        // 3. USB-C cable overmould recess, which extends above the split plane into this half
         if (enable_usbc_cutout) {
             translate([0, usbc_center_y, usbc_center_z])
                 x_slot_prism(
@@ -350,7 +345,7 @@ module case_front() {
                 );
         }
 
-        // 5. Blind holes for the 4 corner heat-set inserts (entering from -Z boss face)
+        // 4. Blind holes for the 4 corner heat-set inserts (entering from -Z boss face)
         for (pos = screw_positions) {
             translate([pos[0], pos[1], z_split - boss_protrusion - 0.1]) {
                 cylinder(d = insert_hole_d, h = insert_depth + 0.1);
@@ -407,7 +402,7 @@ module case_back() {
 
     union() {
       difference() {
-        // Main back shell body from z_back_outer up to z_split (0.0)
+        // Main back shell body from z_back_outer up to the PCB front face
         chamfered_outer_shell(
             case_length,
             case_width,
@@ -420,18 +415,23 @@ module case_back() {
 
         // 1. Main internal cavity for BLED Stamp & LiPo battery
         // Leaves `pcb_ledge_y` clamping rails along top/bottom PCB edges (|Y| > 15.35 mm)
-        // which press the Badge PCB against the front half without touching the BLED Stamp (|Y| <= 13.68 mm)
+        // which support the Badge PCB without touching the BLED Stamp (|Y| <= 13.68 mm)
         translate([0, 0, z_back_inner])
-            linear_extrude(height = back_cavity_depth + 0.1)
+            linear_extrude(height = z_split - z_back_inner + 0.1)
                 square([pocket_length - 2 * pcb_ledge_x, cavity_y_span], center = true);
 
-        // 2. Left-side clearance extension for the BLED Stamp up to X = -65.0 mm
+        // 2. Recessed PCB pocket opening from the back half up to the split plane
+        translate([0, 0, z_pcb_back])
+            linear_extrude(height = z_split - z_pcb_back + 0.1)
+                square([pocket_length, pocket_width], center = true);
+
+        // 3. Left-side clearance extension for the BLED Stamp up to X = -65.0 mm
         // (The BLED Stamp sits at X = [-65.0, +0.75], Y = [-13.68, +13.68])
         stamp_clearance_y = 28.0;
         translate([cavity_x_min, -stamp_clearance_y / 2, z_back_inner])
             cube([pcb_ledge_x + 1.0, stamp_clearance_y, back_cavity_depth + 0.1]);
 
-        // 3. Expanded lower cavity below the PCB clamping ledges
+        // 4. Expanded lower cavity below the PCB clamping ledges
         // Maximises internal width (full pocket_width) for battery & wiring below the clamping rails
         if (back_cavity_depth > back_lip_height) {
             translate([0, 0, z_back_inner])
@@ -447,7 +447,7 @@ module case_back() {
             lip_y_outer = pocket_width / 2;
             lip_cut_y = back_lip_remove_side == "top" ? lip_y_inner : -lip_y_outer;
 
-            translate([lip_x_min, lip_cut_y, z_split - back_lip_height])
+            translate([lip_x_min, lip_cut_y, z_pcb_back - back_lip_height])
                 cube([
                     lip_x_max - lip_x_min,
                     lip_y_outer - lip_y_inner,
@@ -455,7 +455,7 @@ module case_back() {
                 ]);
         }
 
-        // 4. Sockets in the 4 corners to receive the front-half alignment/insert bosses
+        // 5. Sockets in the 4 corners to receive the front-half alignment/insert bosses
         for (pos = screw_positions) {
             translate([pos[0], pos[1], z_split - boss_protrusion - 0.2])
                 cylinder(
@@ -464,7 +464,7 @@ module case_back() {
                 );
         }
 
-        // 5. Two safety pin clip insert bores, entered from the exterior back face
+        // 6. Two safety pin clip insert bores, entered from the exterior back face
         if (enable_pin_clip_mount) {
             translate([pin_clip_mount_position[0], pin_clip_mount_position[1], 0])
                 rotate([0, 0, pin_clip_mount_rotation]) {
@@ -476,7 +476,7 @@ module case_back() {
                 }
         }
 
-        // 6. Four corner mounting screw through-holes + counterbores (entering from z_back_outer)
+        // 7. Four corner mounting screw through-holes + counterbores (entering from z_back_outer)
         for (pos = screw_positions) {
             // Screw shank through-hole
             translate([pos[0], pos[1], z_back_outer - 0.1])
@@ -492,7 +492,7 @@ module case_back() {
                 cylinder(d1 = screw_head_d, d2 = screw_clearance_d, h = conical_h + 0.01);
         }
 
-        // 7. USB-C port cutout & cable overmould recess on the left (-X) wall
+        // 8. USB-C port cutout & cable overmould recess on the left (-X) wall
         if (enable_usbc_cutout) {
             translate([0, usbc_center_y, usbc_center_z]) {
                 // Through-opening for the USB-C receptacle tongue/shell
@@ -515,7 +515,7 @@ module case_back() {
             }
         }
 
-        // 8. Access holes on the back face for the 6 BLED Stamp buttons (PWR, PROG, RESET, A, B, C)
+        // 9. Access holes on the back face for the 6 BLED Stamp buttons (PWR, PROG, RESET, A, B, C)
         if (enable_button_holes) {
             for (bx = button_cols_x) {
                 for (by = [-button_row_y, button_row_y]) {
