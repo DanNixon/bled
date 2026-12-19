@@ -47,7 +47,10 @@ Each span describes a contiguous range of pixels on one output channel:
 - `channel`: zero-based output channel index.
 - `start`: zero-based index of the first pixel on that channel.
 - `length`: number of pixels in the span.
-- `limit` (optional): per-channel RGB brightness limiting. Each `r`, `g`, and `b` value is from `0` to `255`. `clamp` caps values above the limit; `rescale` scales the full `0`–`255` range down to the limit. Omitting `limit` applies no limit.
+- `limit` (optional): per-channel RGB brightness limiting.
+  Each `r`, `g`, and `b` value is from `0` to `255`.
+  `clamp` caps values above the limit; `rescale` scales the full `0`–`255` range down to the limit.
+  Omitting `limit` applies no limit.
 
 Spans on the same channel must not overlap, even if they belong to different fixtures.
 The complete configuration must fit the device's LED buffer; invalid configurations fall back to the default.
@@ -123,12 +126,14 @@ A circle or arc; `degrees` gives the arc angle (for example, `360.0` for a full 
 
 #### `matrix2d`
 
-A grid. `width` and `height` describe its dimensions; `origin` is `TopLeft`, `BottomLeft`, `TopRight`, or `BottomRight`; `layout` is `RowMajor` or `ColumnMajor`; and `wiring_order` is `Linear` or `Serpentine`.
+A grid.
+`width` and `height` describe its dimensions; `origin` is `TopLeft`, `BottomLeft`, `TopRight`, or `BottomRight`; `layout` is `RowMajor` or `ColumnMajor`; and `wiring_order` is `Linear` or `Serpentine`.
 The matrix dimensions should match the pixel count in its span.
 
 ### Brightness limits
 
-For `limit.mode`, use `clamp` or `rescale`. For example, a clamp limit of `{ "r": 64, "g": 64, "b": 64 }` clips each color component at 64, while rescale maps full intensity to the corresponding limit.
+For `limit.mode`, use `clamp` or `rescale`.
+For example, a clamp limit of `{ "r": 64, "g": 64, "b": 64 }` clips each color component at 64, while rescale maps full intensity to the corresponding limit.
 
 ## Playlists
 

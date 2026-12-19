@@ -75,4 +75,5 @@ You can now open the BLED web UI in Chrome or Edge, click **Connect BLE**, and c
 - **Re-pairing after deleting `/ble_bonds.bin` or reflashing**:
   If the bond is removed from the BLED SD card while your phone or PC still remembers the old bond, remove/"forget" the device in Android's Bluetooth settings (or run `bluetoothctl remove XX:XX:XX:XX:XX:XX` on Linux) and pair again.
 - **Connection times out on first pairing attempt**:
-  If entering the passkey takes several seconds, the initial configuration read in the web UI may time out while waiting for pairing to finish. Once pairing completes, click **Reload Fixtures** (or reconnect) in the web UI.
+  If entering the passkey takes several seconds, the initial configuration read in the web UI may time out while waiting for pairing to finish.
+  Once pairing completes, click **Reload Fixtures** (or reconnect) in the web UI.

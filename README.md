@@ -11,7 +11,8 @@
 
 ---
 
-**BLED is a work in progress.** Although mostly feature complete, specifics of the effect API are subject to change.
+**BLED is a work in progress.**
+Although mostly feature complete, specifics of the effect API are subject to change.
 The web UI is likely to undergo significant changes, the current version is a mostly vibe coded prototype.
 
 Documentation can be found in [`docs/README.md`](docs/README.md).
