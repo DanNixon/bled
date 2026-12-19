@@ -108,7 +108,7 @@ screw_clearance_d = 2.6;
 screw_head_d = 4.5;
 
 // Counterbore depth for screw heads in the back half (mm)
-screw_head_depth = 1.0;
+screw_head_depth = 2.0;
 
 // Heat-set insert bore diameter (mm)
 insert_hole_d = 3;
@@ -197,9 +197,9 @@ button_row_y = 9.5;
 button_shaft_d = 2.2;
 button_flange_d = 3.0;
 button_flange_thickness = 0.6;
-button_shaft_protrusion = 1.0;
+button_shaft_protrusion = 1.5;
 // Nominal outward face of the tactile-switch envelope on the PCB (mm)
-button_switch_surface_z = -3.2;
+button_switch_surface_z = -3.6;
 // Rest clearance between the flange and switch; this is the available press travel (mm)
 button_flange_switch_clearance = 0.15;
 // Clearance between the flange and the retaining end of the guide sleeve (mm)
