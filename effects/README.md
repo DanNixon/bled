@@ -3,7 +3,7 @@
 WebAssembly effects built with [`bled-effect`](../lib/effect).
 
 Each subdirectory is a self-contained Cargo crate with its own README, and builds to a `.wasm` module plus any presets it generates.
-The top-level `just dist-effects` recipe builds all of them and assembles `effects/dist`, which is also the contents of the pre-built effects download.
+The `just -f effects/Justfile dist` recipe (run as part of `just build`) builds all of them and assembles `effects/dist`, which is also the contents of the pre-built effects download.
 
 | Effect | Module | Requires | Summary |
 | :-- | :-- | :-- | :-- |

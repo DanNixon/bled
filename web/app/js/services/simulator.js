@@ -9,7 +9,7 @@ const CHANNEL_COUNT = 4;
 const DEFAULT_FRAME_INTERVAL_MS = 100;
 const EFFECT_MANIFEST_SECTION_NAME = 'bled.manifest';
 
-// Built alongside the web UI by `just dist-effects` (see the top-level Justfile), which copies
+// Built alongside the web UI by `just -f effects/Justfile dist` (see the top-level Justfile), which copies
 // `effects/dist` to `web/app/effects` and writes a manifest listing the relative paths of every
 // file it contains (static hosts like GitHub Pages don't expose directory listings). Resolved
 // relative to this module so it keeps working regardless of the site's base path (e.g. when

@@ -19,7 +19,7 @@ Run from the repo root:
 
 ```sh
 nix develop -c just check         # alejandra + typos + effects + every subproject check
-nix develop -c just build         # dist-effects, then firmware and web builds
+nix develop -c just build         # firmware, effects dist, and web builds
 nix develop -c just fmt           # alejandra only (Rust formatting is per-crate `just fmt`)
 nix develop -c just size-report   # firmware + effect WASM sizes as Markdown
 ```
@@ -33,12 +33,13 @@ Per component:
 | `lib/effect` | `clippy` + `test` + `fmt --check` | (library) | effect SDK |
 | `firmware` | `clippy` (all 4 boards) + `fmt --check` | per-board | no tests (`test = false`) |
 | `web` | `clippy` + `test` + `fmt --check` | `wasm-pack build --target web --out-dir app/pkg` | `just serve` serves `app/` on :8080 |
-| `effects/*` | `clippy` (wasm) + `fmt --check` | `cargo build --release --target wasm32-unknown-unknown` then `wasm-opt -Oz` | via `effects/effect.just` |
+| `effects` | all effects `check` | all effects `build` | `just -f effects/Justfile dist` assembles `effects/dist` and `web/app/effects` |
+| `effects/*` | `clippy` (wasm) + `test` + `fmt --check` | `cargo build --release --target wasm32-unknown-unknown` then `wasm-opt -Oz` | via `effects/effect.just` |
 | `pcb/*` | n/a | `fab`, `step`, `stl`, `case` | kikit / kicad-cli / openscad |
 
 Run a subproject recipe directly with `nix develop -c just -f <dir>/Justfile <recipe>`.
 
-`just dist-effects` builds every effect, copies WASM + presets into `web/app/effects`, and writes `web/app/effects/manifest.json`.
+`just -f effects/Justfile dist` builds every effect, copies WASM + presets + assets into `effects/dist` and `web/app/effects`, and writes `web/app/effects/manifest.json`.
 That manifest exists because static hosts (GitHub Pages) do not expose directory listings; the web simulator fetches it to discover bundled effects.
 
 ## Repository layout
