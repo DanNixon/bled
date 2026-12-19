@@ -69,7 +69,7 @@ pcb_ledge_x = 1.1;
 wall_thickness = 2.0;
 
 // Back wall thickness (mm)
-back_wall_thickness = 1.0;
+back_wall_thickness = 2.0;
 
 // Internal depth of the back cavity behind the Badge PCB (Z < 0) for BLED Stamp & LiPo battery (mm).
 // BLED Stamp + USB-C / switches requires ~5.0 mm minimum; 8.0 mm fits a LiPo battery comfortably.
@@ -95,7 +95,7 @@ screw_head_d = 4.5;
 // Counterbore depth for screw heads in the back half (mm)
 screw_head_depth = 1.0;
 
-// Heat-set insert bore diameter in the front half (mm) (M2.5 = 3.5, M2 = 3.0, M3 = 4.0)
+// Heat-set insert bore diameter (mm)
 insert_hole_d = 3;
 
 // Heat-set insert bore depth in the front half (mm)
@@ -111,6 +111,21 @@ boss_diameter = 6.0;
 
 // Radial clearance around the protruding front bosses in the back half sockets (mm)
 boss_fit_clearance = 0.15;
+
+/* [Safety Pin Clip Mount] */
+
+// Add two M2 heat-set insert mounts for a safety pin clip on the back face
+enable_pin_clip_mount = true;
+
+// Rotation of the safety pin clip mount around the back panel center (degrees)
+pin_clip_mount_rotation = 0;
+
+// XY position of the safety pin clip mount relative to the back panel center (mm)
+pin_clip_mount_position = [0, 12];
+
+// Center-to-center spacing of the M2 inserts (mm)
+pin_clip_insert_spacing = 20.0;
+
 
 // Distance of screw centers outside the left/right PCB edges in X (mm)
 screw_offset_x = 3.75;
@@ -418,7 +433,19 @@ module case_back() {
                 );
         }
 
-        // 5. Four corner mounting screw through-holes + counterbores (entering from z_back_outer)
+        // 5. Two safety pin clip insert bores, entered from the exterior back face
+        if (enable_pin_clip_mount) {
+            translate([pin_clip_mount_position[0], pin_clip_mount_position[1], 0])
+                rotate([0, 0, pin_clip_mount_rotation]) {
+                    for (x = [-pin_clip_insert_spacing / 2, pin_clip_insert_spacing / 2]) {
+                        translate([x, 0, z_back_outer - 0.1]) {
+                            cylinder(d = insert_hole_d, h = insert_depth + 0.1);
+                        }
+                    }
+                }
+        }
+
+        // 6. Four corner mounting screw through-holes + counterbores (entering from z_back_outer)
         for (pos = screw_positions) {
             // Screw shank through-hole
             translate([pos[0], pos[1], z_back_outer - 0.1])
@@ -434,7 +461,7 @@ module case_back() {
                 cylinder(d1 = screw_head_d, d2 = screw_clearance_d, h = conical_h + 0.01);
         }
 
-        // 6. USB-C port cutout & cable overmould recess on the left (-X) wall
+        // 7. USB-C port cutout & cable overmould recess on the left (-X) wall
         if (enable_usbc_cutout) {
             translate([0, usbc_center_y, usbc_center_z]) {
                 // Through-opening for the USB-C receptacle tongue/shell
@@ -457,7 +484,7 @@ module case_back() {
             }
         }
 
-        // 7. Access holes on the back face for the 6 BLED Stamp buttons (PWR, PROG, RESET, A, B, C)
+        // 8. Access holes on the back face for the 6 BLED Stamp buttons (PWR, PROG, RESET, A, B, C)
         if (enable_button_holes) {
             for (bx = button_cols_x) {
                 for (by = [-button_row_y, button_row_y]) {
