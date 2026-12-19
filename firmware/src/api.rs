@@ -5,7 +5,7 @@
 //! emulated serial over BLE stream or USB CDC ACM transport.
 
 use crate::{
-    effect, leds,
+    effect, leds, playlist,
     sdcard::{FsError, OpenOptions, SdCardStorage},
 };
 use bled_core::{
@@ -170,9 +170,9 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
             }
         }
         Request::GetActivePlaylist => {
-            Response::ActivePlaylist(effect::active_playlist_info().await)
+            Response::ActivePlaylist(playlist::active_playlist_info().await)
         }
-        Request::SetActivePlaylist { path } => match effect::activate_playlist(path).await {
+        Request::SetActivePlaylist { path } => match playlist::activate_playlist(path).await {
             Ok(()) => Response::Ok,
             Err(()) => Response::Error(ApiError::PlaylistFailure),
         },
@@ -224,7 +224,7 @@ fn encode_fixtures_window(
 
 /// Returns the Postcard-encoded size of the active in-memory playlist.
 async fn playlist_stat() -> Result<u64, ApiError> {
-    effect::with_active_playlist(|playlist| {
+    playlist::with_active_playlist(|playlist| {
         let playlist = playlist.ok_or(ApiError::NoActivePlaylist)?;
         encode_playlist_len(playlist)
     })
@@ -241,7 +241,7 @@ fn encode_playlist_len(playlist: &bled_core::effect::EffectPlaylist) -> Result<u
 
 /// Reads a window of the Postcard-encoded active in-memory playlist.
 async fn playlist_read(offset: u32, length: u32) -> Result<Chunk, ApiError> {
-    effect::with_active_playlist(|playlist| {
+    playlist::with_active_playlist(|playlist| {
         let playlist = playlist.ok_or(ApiError::NoActivePlaylist)?;
         encode_playlist_window(playlist, offset, length)
     })
