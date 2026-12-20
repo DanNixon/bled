@@ -343,6 +343,13 @@ export class BleDevice extends EventTarget {
             'warn',
           );
         }
+        const expectedGitRevision = bled.git_revision();
+        if (info.git_revision !== expectedGitRevision) {
+          this._log(
+            `Device git revision (${info.git_revision}) does not match web UI git revision (${expectedGitRevision}).`,
+            'warn',
+          );
+        }
       }
       if (reloadOnDevice) {
         await this.reloadFixtures();
