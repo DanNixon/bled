@@ -86,19 +86,6 @@ export class BledFileStaging extends HTMLElement {
           </div>
         </div>
 
-        <!-- Remote Path & Device actions toolbar -->
-        <div class="form-row" style="justify-content: space-between; align-items: flex-end;">
-          <div class="form-group" style="flex: 1; min-width: 250px;">
-            <label for="remotePathInput">Remote Path on Device</label>
-            <input type="text" id="remotePathInput" placeholder="/fixtures.json" value="/fixtures.json" maxlength="64">
-          </div>
-          <div class="form-row">
-            <button id="btnStatFile" class="btn btn-secondary btn-sm">Stat</button>
-            <button id="btnReadFile" class="btn btn-primary btn-sm">Read from Device</button>
-            <button id="btnWriteFile" class="btn btn-primary btn-sm">Write to Device</button>
-          </div>
-        </div>
-
         <!-- ZIP Archive Upload -->
         <div class="form-row" style="justify-content: space-between; align-items: flex-end;">
           <div class="form-group" style="flex: 1; min-width: 250px;">
@@ -108,6 +95,18 @@ export class BledFileStaging extends HTMLElement {
           <div class="form-row">
             <input type="file" id="zipFileInput" accept=".zip,application/zip" style="display: none;">
             <button id="btnUploadZip" class="btn btn-primary btn-sm">Upload ZIP Archive</button>
+          </div>
+        </div>
+
+        <!-- Remote Path & Device actions toolbar -->
+        <div class="form-row" style="justify-content: space-between; align-items: flex-end;">
+          <div class="form-group" style="flex: 1; min-width: 250px;">
+            <label for="remotePathInput">Remote Path on Device</label>
+            <input type="text" id="remotePathInput" placeholder="/fixtures.json" value="/fixtures.json" maxlength="64">
+          </div>
+          <div class="form-row">
+            <button id="btnReadFile" class="btn btn-primary btn-sm">Read from Device</button>
+            <button id="btnWriteFile" class="btn btn-primary btn-sm">Write to Device</button>
           </div>
         </div>
 
@@ -145,7 +144,6 @@ export class BledFileStaging extends HTMLElement {
     this.dirSummary = this.querySelector('#dirSummary');
     this.dirTableBody = this.querySelector('#dirTableBody');
     this.remotePathInput = this.querySelector('#remotePathInput');
-    this.btnStatFile = this.querySelector('#btnStatFile');
     this.btnReadFile = this.querySelector('#btnReadFile');
     this.btnWriteFile = this.querySelector('#btnWriteFile');
     this.zipTargetDirInput = this.querySelector('#zipTargetDirInput');
@@ -227,20 +225,6 @@ export class BledFileStaging extends HTMLElement {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       log(`Saved staging buffer (${formatBytes(this.stagedData.length)}) as "${defaultName}" to disk.`, 'success');
-    };
-
-    this.btnStatFile.onclick = async () => {
-      const path = this.remotePathInput.value.trim();
-      if (!path) {
-        log("Please specify a remote path to stat.", 'error');
-        return;
-      }
-      try {
-        const stat = await this.device.statFile(path);
-        log(`Stat for "${path}": size = ${stat.size} bytes (${formatBytes(stat.size)})`, 'success');
-      } catch (err) {
-        log(`File stat failed: ${err.message}`, 'error');
-      }
     };
 
     this.btnReadFile.onclick = async () => {
@@ -442,13 +426,8 @@ export class BledFileStaging extends HTMLElement {
       const lowerName = entry.name.toLowerCase();
 
       const actionButtons = [];
-      if (isDir) {
+      if (!isDir) {
         actionButtons.push(
-          `<button class="btn btn-secondary btn-sm btn-open-dir" data-path="${escapeHtml(fullPath)}">Open</button>`,
-        );
-      } else {
-        actionButtons.push(
-          `<button class="btn btn-secondary btn-sm btn-select-file" data-path="${escapeHtml(fullPath)}">Select</button>`,
           `<button class="btn btn-primary btn-sm btn-read-file" data-path="${escapeHtml(fullPath)}">Read</button>`,
         );
         if (lowerName.endsWith('.wasm')) {
@@ -490,19 +469,6 @@ export class BledFileStaging extends HTMLElement {
         } else {
           this.remotePathInput.value = fullPath;
         }
-      };
-    });
-
-    this.dirTableBody.querySelectorAll('.btn-open-dir').forEach((el) => {
-      el.onclick = () => {
-        this.dirPathInput.value = el.dataset.path;
-        this.loadDirectory();
-      };
-    });
-
-    this.dirTableBody.querySelectorAll('.btn-select-file').forEach((el) => {
-      el.onclick = () => {
-        this.remotePathInput.value = el.dataset.path;
       };
     });
 
