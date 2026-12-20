@@ -31,6 +31,6 @@ Parameter buffer: 5 bytes.
 
 ## Presets
 
-| Preset | Parameters | Notes |
-| :-- | :-- | :-- |
-| Dim GoL (`dim-gol.json`) | `[0, 240, 31, 31, 31]` | 240 ms per step and brightness 31 on every channel. |
+| Preset | Notes |
+| :-- | :-- |
+| Dim GoL (`dim-gol.json`) | Brightness 31 on every channel. |

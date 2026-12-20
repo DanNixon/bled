@@ -23,4 +23,7 @@ Parameter buffer: 3 bytes.
 
 ## Presets
 
-No bundled presets.
+| Preset | Notes |
+| :-- | :-- |
+| Slow (`slow.json`) | 1000 ms (1 s) per step and brightness 15. |
+| Fast (`fast.json`) | 250 ms per step and brightness 15. |
