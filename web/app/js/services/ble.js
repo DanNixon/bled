@@ -343,6 +343,13 @@ export class BleDevice extends EventTarget {
             'warn',
           );
         }
+        const expectedAbiVersion = bled.abi_version();
+        if (info.effect_abi_version !== expectedAbiVersion) {
+          this._log(
+            `Device effect ABI version (${info.effect_abi_version}) does not match web UI effect ABI version (${expectedAbiVersion}).`,
+            'warn',
+          );
+        }
         const expectedGitRevision = bled.git_revision();
         if (info.git_revision !== expectedGitRevision) {
           this._log(
@@ -370,7 +377,7 @@ export class BleDevice extends EventTarget {
     if (info.name) {
       this.deviceName = info.name;
     }
-    this._log(`Device Info: name=${info.name}, rev=${info.git_revision}, api=${info.api_version}, boot=${info.boot_reason}, uptime=${info.uptime_ms} ms, cap=${info.led_buffer_capacity} B, channels=${info.channel_count}`, 'success');
+    this._log(`Device Info: name=${info.name}, rev=${info.git_revision}, api=${info.api_version}, abi=${info.effect_abi_version}, boot=${info.boot_reason}, uptime=${info.uptime_ms} ms, cap=${info.led_buffer_capacity} B, channels=${info.channel_count}`, 'success');
     return info;
   }
 
