@@ -197,7 +197,8 @@ const DEFAULT_PLAYLIST = [
   { path: '/effects/matrix_text/matrix_text.wasm', duration: 15000 },
   { path: '/effects/matrix_game_of_life/matrix_game_of_life.wasm', duration: 15000 },
   { path: '/effects/matrix_colour_chase/matrix_colour_chase.wasm', duration: 10000 },
-  { path: '/effects/span_colour_chase/span_colour_chase.wasm', duration: 10000 },
+  { path: '/effects/span_colour_chase/fast.json', duration: 10000 },
+  { path: '/effects/span_colour_chase/slow.json', duration: 10000 },
 ];
 
 function normalizePath(path) {
