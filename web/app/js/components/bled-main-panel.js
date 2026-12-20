@@ -26,7 +26,7 @@ const VIEWS = {
  */
 export class BledMainPanel extends HTMLElement {
   connectedCallback() {
-    this.views = new Map(); // `${deviceId}:${view}` -> { el, config }
+    this.views = new Map(); // `${deviceId}:${view}` -> { el, deviceId }
     this.innerHTML = `
       <p class="panel-placeholder">Connect a device or start a simulator, then select it in the tree.</p>
       <div class="panel-views"></div>`;
@@ -48,12 +48,10 @@ export class BledMainPanel extends HTMLElement {
     devices.removeEventListener('devices-changed', this._onDevices);
   }
 
-  /** Drop views for removed devices, and config-driven views whose config changed. */
+  /** Drop views for removed devices. */
   _prune() {
     for (const [key, entry] of this.views) {
-      const dev = devices.get(entry.deviceId);
-      const stale = !dev || (entry.configDriven && entry.config !== dev.config);
-      if (stale) {
+      if (!devices.get(entry.deviceId)) {
         entry.el.remove();
         this.views.delete(key);
       }
@@ -71,8 +69,6 @@ export class BledMainPanel extends HTMLElement {
       entry = {
         el,
         deviceId: dev.id,
-        config: dev.config,
-        configDriven: name === 'pixels' || name === 'commit',
       };
       this.views.set(key, entry);
     }
@@ -142,6 +138,9 @@ export class BledMainPanel extends HTMLElement {
       }
     }
 
+    visible.forEach((el, index) => {
+      el.style.order = String(index);
+    });
     for (const { el } of this.views.values()) el.hidden = !visible.includes(el);
     this.placeholder.hidden = !!sel;
   }
