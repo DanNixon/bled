@@ -336,6 +336,13 @@ export class BleDevice extends EventTarget {
       if (!this.deviceName) {
         const info = await this.readDeviceInfo();
         this.deviceName = info.name || null;
+        const expectedApiVersion = bled.api_version();
+        if (info.api_version !== expectedApiVersion) {
+          this._log(
+            `Device API version (${info.api_version}) does not match web UI API version (${expectedApiVersion}).`,
+            'warn',
+          );
+        }
       }
       if (reloadOnDevice) {
         await this.reloadFixtures();
