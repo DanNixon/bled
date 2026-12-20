@@ -81,7 +81,7 @@ pub enum Request {
     /// Create a file and preallocate it to the given size.
     FileCreate { path: PathString, size: u32 },
 
-    /// Delete a file.
+    /// Delete a file or empty directory.
     FileDelete { path: PathString },
 
     /// Read a single directory entry at the given index.

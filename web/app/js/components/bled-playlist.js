@@ -33,7 +33,7 @@ export class BledPlaylist extends HTMLElement {
       this._onDeviceState = () => {
         const info = this._device.activePlaylistInfo;
         const key = info ? `${info.path}:${info.position}` : '';
-        if (key !== this._lastPlaylistKey) {
+        if (info === undefined || key !== this._lastPlaylistKey) {
           this.refresh();
         }
       };

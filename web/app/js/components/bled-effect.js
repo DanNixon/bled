@@ -404,7 +404,7 @@ export class BledEffect extends HTMLElement {
     this._device = value;
     if (this._device) {
       this._onDeviceState = () => {
-        if (this.device.activeEffectPath !== undefined && this.device.activeEffectPath !== this._lastEffectPath) {
+        if (this.device.activeEffectPath === undefined || this.device.activeEffectPath !== this._lastEffectPath) {
           this.refresh();
         }
       };

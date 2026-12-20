@@ -76,7 +76,7 @@ export class BledFileStaging extends HTMLElement {
                   <th style="width: 28px;"></th>
                   <th>Name</th>
                   <th style="width: 100px;">Size</th>
-                  <th style="width: 140px; text-align: right;">Actions</th>
+                  <th style="text-align: right;">Actions</th>
                 </tr>
               </thead>
               <tbody id="dirTableBody">
@@ -96,7 +96,6 @@ export class BledFileStaging extends HTMLElement {
             <button id="btnStatFile" class="btn btn-secondary btn-sm">Stat</button>
             <button id="btnReadFile" class="btn btn-primary btn-sm">Read from Device</button>
             <button id="btnWriteFile" class="btn btn-primary btn-sm">Write to Device</button>
-            <button id="btnDeleteFile" class="btn btn-danger btn-sm">Delete on Device</button>
           </div>
         </div>
 
@@ -149,7 +148,6 @@ export class BledFileStaging extends HTMLElement {
     this.btnStatFile = this.querySelector('#btnStatFile');
     this.btnReadFile = this.querySelector('#btnReadFile');
     this.btnWriteFile = this.querySelector('#btnWriteFile');
-    this.btnDeleteFile = this.querySelector('#btnDeleteFile');
     this.zipTargetDirInput = this.querySelector('#zipTargetDirInput');
     this.zipFileInput = this.querySelector('#zipFileInput');
     this.btnUploadZip = this.querySelector('#btnUploadZip');
@@ -303,22 +301,6 @@ export class BledFileStaging extends HTMLElement {
       }
     };
 
-    this.btnDeleteFile.onclick = async () => {
-      const path = this.remotePathInput.value.trim();
-      if (!path) {
-        log("Please enter a remote path to delete.", 'error');
-        return;
-      }
-      if (!confirm(`Are you sure you want to delete "${path}" on the connected device?`)) return;
-
-      try {
-        await this.device.deleteFile(path);
-        this.loadDirectory();
-      } catch (err) {
-        log(`File deletion failed: ${err.message}`, 'error');
-      }
-    };
-
     this.btnUploadZip.onclick = () => {
       if (!this.device) {
         log("Connect a device before uploading a ZIP archive.", 'error');
@@ -457,10 +439,32 @@ export class BledFileStaging extends HTMLElement {
       const size = (!isDir && entry.kind?.File?.size != null) ? Number(entry.kind.File.size) : 0;
       const icon = isDir ? '📁' : '📄';
       const sizeStr = isDir ? '—' : formatBytes(size);
-      const actions = isDir
-        ? `<button class="btn btn-secondary btn-sm btn-open-dir" data-path="${escapeHtml(fullPath)}">Open</button>`
-        : `<button class="btn btn-secondary btn-sm btn-select-file" data-path="${escapeHtml(fullPath)}">Select</button>
-           <button class="btn btn-primary btn-sm btn-read-file" data-path="${escapeHtml(fullPath)}">Read</button>`;
+      const lowerName = entry.name.toLowerCase();
+
+      const actionButtons = [];
+      if (isDir) {
+        actionButtons.push(
+          `<button class="btn btn-secondary btn-sm btn-open-dir" data-path="${escapeHtml(fullPath)}">Open</button>`,
+        );
+      } else {
+        actionButtons.push(
+          `<button class="btn btn-secondary btn-sm btn-select-file" data-path="${escapeHtml(fullPath)}">Select</button>`,
+          `<button class="btn btn-primary btn-sm btn-read-file" data-path="${escapeHtml(fullPath)}">Read</button>`,
+        );
+        if (lowerName.endsWith('.wasm')) {
+          actionButtons.push(
+            `<button class="btn btn-primary btn-sm btn-load-effect" data-path="${escapeHtml(fullPath)}">Load effect</button>`,
+          );
+        } else if (lowerName.endsWith('.json')) {
+          actionButtons.push(
+            `<button class="btn btn-primary btn-sm btn-load-preset" data-path="${escapeHtml(fullPath)}">Load preset</button>`,
+            `<button class="btn btn-primary btn-sm btn-load-playlist" data-path="${escapeHtml(fullPath)}">Load playlist</button>`,
+          );
+        }
+      }
+      actionButtons.push(
+        `<button class="btn btn-danger btn-sm btn-delete-entry" data-path="${escapeHtml(fullPath)}" data-is-dir="${isDir}">Delete</button>`,
+      );
 
       return `
         <tr>
@@ -469,7 +473,7 @@ export class BledFileStaging extends HTMLElement {
           <td style="color: var(--text-muted);">${sizeStr}</td>
           <td style="text-align: right;">
             <div class="form-row" style="justify-content: flex-end; gap: 0.25rem;">
-              ${actions}
+              ${actionButtons.join('\n              ')}
             </div>
           </td>
         </tr>
@@ -506,6 +510,61 @@ export class BledFileStaging extends HTMLElement {
       el.onclick = () => {
         this.remotePathInput.value = el.dataset.path;
         this.btnReadFile.click();
+      };
+    });
+
+    this.dirTableBody.querySelectorAll('.btn-load-effect').forEach((el) => {
+      el.onclick = async () => {
+        const path = el.dataset.path;
+        try {
+          await this.device.writeActiveEffect(path);
+        } catch (err) {
+          log(`Failed to load effect "${path}": ${err.message}`, 'error');
+        }
+      };
+    });
+
+    this.dirTableBody.querySelectorAll('.btn-load-preset').forEach((el) => {
+      el.onclick = async () => {
+        const path = el.dataset.path;
+        try {
+          await this.device.writeActiveEffect(path);
+        } catch (err) {
+          log(`Failed to load preset "${path}": ${err.message}`, 'error');
+        }
+      };
+    });
+
+    this.dirTableBody.querySelectorAll('.btn-load-playlist').forEach((el) => {
+      el.onclick = async () => {
+        const path = el.dataset.path;
+        try {
+          await this.device.writeActivePlaylist(path);
+        } catch (err) {
+          log(`Failed to load playlist "${path}": ${err.message}`, 'error');
+        }
+      };
+    });
+
+    this.dirTableBody.querySelectorAll('.btn-delete-entry').forEach((el) => {
+      el.onclick = async () => {
+        const path = el.dataset.path;
+        const isDir = el.dataset.isDir === 'true';
+        const promptMsg = isDir
+          ? `Are you sure you want to delete directory "${path}" and all of its contents on the connected device?`
+          : `Are you sure you want to delete "${path}" on the connected device?`;
+        if (!confirm(promptMsg)) return;
+
+        try {
+          if (isDir) {
+            await this.device.deleteDirectory(path);
+          } else {
+            await this.device.deleteFile(path);
+          }
+          await this.loadDirectory();
+        } catch (err) {
+          log(`Deletion failed: ${err.message}`, 'error');
+        }
       };
     });
   }

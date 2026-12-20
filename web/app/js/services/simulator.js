@@ -918,6 +918,23 @@ export class SimulatedDevice extends EventTarget {
     this.dispatchEvent(new CustomEvent('files'));
   }
 
+  async deleteDirectory(path) {
+    const norm = normalizePath(path);
+    const prefix = norm === '/' ? '/' : `${norm}/`;
+    let deleted = false;
+    for (const filePath of [...this.files.keys()]) {
+      if (filePath === norm || filePath.startsWith(prefix)) {
+        this.files.delete(filePath);
+        deleted = true;
+      }
+    }
+    if (!deleted) {
+      throw new Error(`Directory not found: "${norm}"`);
+    }
+    this._log(`Deleted "${norm}".`, 'success');
+    this.dispatchEvent(new CustomEvent('files'));
+  }
+
   async listDirectory(path = '/', onProgress = null) {
     const dir = normalizePath(path || '/');
     const prefix = dir === '/' ? '/' : `${dir}/`;

@@ -265,8 +265,13 @@ impl SdCardStorage {
     #[inline(never)]
     pub(crate) async fn delete_file(&self, filename: &str) -> Result<(), FsError> {
         self.with_filesystem(|fs| {
-            fs.remove_file(filename).map_err(|e| {
-                warn!("failed to delete file {}: {}", filename, e);
+            match fs.remove_file(filename) {
+                Ok(()) => Ok(()),
+                Err(ExFatError::FileNotFound) => fs.remove_dir(filename),
+                Err(e) => Err(e),
+            }
+            .map_err(|e| {
+                warn!("failed to delete {}: {}", filename, e);
                 e
             })
         })
