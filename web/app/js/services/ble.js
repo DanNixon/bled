@@ -356,7 +356,7 @@ export class BleDevice extends EventTarget {
     if (info.name) {
       this.deviceName = info.name;
     }
-    this._log(`Device Info: name=${info.name}, rev=${info.git_revision}, boot=${info.boot_reason}, uptime=${info.uptime_ms} ms, cap=${info.led_buffer_capacity} B, channels=${info.channel_count}`, 'success');
+    this._log(`Device Info: name=${info.name}, rev=${info.git_revision}, api=${info.api_version}, boot=${info.boot_reason}, uptime=${info.uptime_ms} ms, cap=${info.led_buffer_capacity} B, channels=${info.channel_count}`, 'success');
     return info;
   }
 

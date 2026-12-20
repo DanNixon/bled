@@ -83,6 +83,11 @@ pub fn max_effect_preset_json_size() -> usize {
 }
 
 #[wasm_bindgen]
+pub fn api_version() -> i32 {
+    bled_core::api::VERSION
+}
+
+#[wasm_bindgen]
 pub fn abi_version() -> i32 {
     bled_core::effect::abi::VERSION
 }
