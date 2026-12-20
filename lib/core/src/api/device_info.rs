@@ -14,6 +14,7 @@ pub struct DeviceInfo {
     uptime_ms: u64,
     led_buffer_capacity: u64,
     channel_count: u8,
+    effect_abi_version: i32,
 }
 
 impl DeviceInfo {
@@ -34,6 +35,7 @@ impl DeviceInfo {
             uptime_ms,
             led_buffer_capacity,
             channel_count,
+            effect_abi_version: crate::effect::abi::VERSION,
         }
     }
 }
