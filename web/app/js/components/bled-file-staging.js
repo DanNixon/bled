@@ -1,5 +1,9 @@
+import * as bled from '../../pkg/bled_wasm.js';
 import { log } from '../services/logger.js';
 import { escapeHtml, formatBytes, renderHexDump } from '../utils/formatters.js';
+import { extractZipArchive, normalizeTargetDir } from '../utils/zip.js';
+
+const textEncoder = new TextEncoder();
 
 function joinPath(dir, name) {
   const d = dir.replace(/\/+$/, '');
@@ -96,6 +100,18 @@ export class BledFileStaging extends HTMLElement {
           </div>
         </div>
 
+        <!-- ZIP Archive Upload -->
+        <div class="form-row" style="justify-content: space-between; align-items: flex-end;">
+          <div class="form-group" style="flex: 1; min-width: 250px;">
+            <label for="zipTargetDirInput">ZIP Extract Directory on Device</label>
+            <input type="text" id="zipTargetDirInput" placeholder="/" value="/" maxlength="64">
+          </div>
+          <div class="form-row">
+            <input type="file" id="zipFileInput" accept=".zip,application/zip" style="display: none;">
+            <button id="btnUploadZip" class="btn btn-primary btn-sm">Upload ZIP Archive</button>
+          </div>
+        </div>
+
         <!-- Transfer progress bar -->
         <div id="fileProgressWrap" class="progress-bar-wrap">
           <div id="fileProgressBar" class="progress-bar-fill"></div>
@@ -134,6 +150,9 @@ export class BledFileStaging extends HTMLElement {
     this.btnReadFile = this.querySelector('#btnReadFile');
     this.btnWriteFile = this.querySelector('#btnWriteFile');
     this.btnDeleteFile = this.querySelector('#btnDeleteFile');
+    this.zipTargetDirInput = this.querySelector('#zipTargetDirInput');
+    this.zipFileInput = this.querySelector('#zipFileInput');
+    this.btnUploadZip = this.querySelector('#btnUploadZip');
     this.fileProgressWrap = this.querySelector('#fileProgressWrap');
     this.fileProgressBar = this.querySelector('#fileProgressBar');
     this.editorFileName = this.querySelector('#editorFileName');
@@ -300,9 +319,103 @@ export class BledFileStaging extends HTMLElement {
       }
     };
 
+    this.btnUploadZip.onclick = () => {
+      if (!this.device) {
+        log("Connect a device before uploading a ZIP archive.", 'error');
+        return;
+      }
+      this.zipFileInput.click();
+    };
+
+    this.zipFileInput.onchange = async (e) => {
+      const file = e.target.files[0];
+      this.zipFileInput.value = '';
+      if (!file) return;
+      await this.uploadZipArchive(file);
+    };
+
     this.updateUI();
     if (this.device) {
       this.loadDirectory();
+    }
+  }
+
+  async uploadZipArchive(file) {
+    if (!this.device) {
+      log("Connect a device before uploading a ZIP archive.", 'error');
+      return;
+    }
+
+    let targetDir;
+    try {
+      targetDir = normalizeTargetDir(this.zipTargetDirInput.value);
+      this.zipTargetDirInput.value = targetDir;
+    } catch (err) {
+      log(err.message, 'error');
+      return;
+    }
+
+    this.btnUploadZip.disabled = true;
+    this.fileProgressWrap.style.display = 'block';
+    this.fileProgressBar.style.width = '0%';
+
+    try {
+      log(`Extracting "${file.name}" (${formatBytes(file.size)}) for upload to "${targetDir}"...`);
+      const buffer = await file.arrayBuffer();
+      const entries = await extractZipArchive(buffer, targetDir);
+
+      if (entries.length === 0) {
+        this.fileProgressWrap.style.display = 'none';
+        log(`ZIP archive "${file.name}" contains no files to upload.`, 'error');
+        return;
+      }
+
+      const maxPathLen = typeof bled.max_path_len === 'function' ? bled.max_path_len() : 64;
+      for (const entry of entries) {
+        const byteLen = textEncoder.encode(entry.path).length;
+        if (byteLen > maxPathLen) {
+          throw new Error(
+            `Target path "${entry.path}" (${byteLen} bytes) exceeds maximum path length of ${maxPathLen} bytes.`,
+          );
+        }
+      }
+
+      const totalBytes = entries.reduce((sum, entry) => sum + entry.data.byteLength, 0);
+      let uploadedBytes = 0;
+
+      log(
+        `Uploading ${entries.length} ${entries.length === 1 ? 'file' : 'files'} (${formatBytes(totalBytes)}) from "${file.name}" to "${targetDir}"...`,
+      );
+
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const entrySize = entry.data.byteLength;
+        await this.device.writeFile(entry.path, entry.data, (filePct) => {
+          const currentFileBytes = (Math.max(0, Math.min(100, filePct)) / 100) * entrySize;
+          const overallPct = totalBytes > 0
+            ? Math.round(((uploadedBytes + currentFileBytes) / totalBytes) * 100)
+            : Math.round(((i + 1) / entries.length) * 100);
+          this.fileProgressBar.style.width = `${Math.min(100, overallPct)}%`;
+        });
+        uploadedBytes += entrySize;
+        const pct = totalBytes > 0
+          ? Math.round((uploadedBytes / totalBytes) * 100)
+          : Math.round(((i + 1) / entries.length) * 100);
+        this.fileProgressBar.style.width = `${Math.min(100, pct)}%`;
+      }
+
+      this.fileProgressBar.style.width = '100%';
+      setTimeout(() => { this.fileProgressWrap.style.display = 'none'; }, 400);
+      log(
+        `Uploaded ${entries.length} ${entries.length === 1 ? 'file' : 'files'} (${formatBytes(totalBytes)}) from "${file.name}" to "${targetDir}".`,
+        'success',
+      );
+      await this.loadDirectory();
+    } catch (err) {
+      this.fileProgressWrap.style.display = 'none';
+      log(`ZIP upload failed: ${err.message}`, 'error');
+    } finally {
+      this.btnUploadZip.disabled = false;
     }
   }
 

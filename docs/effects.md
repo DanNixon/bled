@@ -10,6 +10,7 @@ Pre-built effects are available from the latest CI build [Effects (WebAssembly m
 Each effect has its own directory containing the module and any bundled presets.
 
 Copy the effect directories into an `effects` directory at the root of the SD card, so that modules and presets live at paths such as `/effects/matrix_text/matrix_text.wasm` and `/effects/span_painter/pink-painter.json`.
+You can also upload `effects.zip` directly from the web UI's **Files** page by setting the extract directory to `/effects`.
 The bundled presets refer to their `.wasm` modules by relative filename, so they work wherever the effect directory is placed on the SD card as long as the preset and module stay in the same directory.
 Modules and presets can be loaded from any path; all paths are limited to 64 bytes.
 
