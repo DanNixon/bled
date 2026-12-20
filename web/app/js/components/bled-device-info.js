@@ -28,6 +28,10 @@ export class BledDeviceInfo extends HTMLElement {
             <div id="infoApiVersion" class="info-box-value">—</div>
           </div>
           <div class="info-box">
+            <div class="info-box-label">Effect ABI Version</div>
+            <div id="infoEffectAbiVersion" class="info-box-value">—</div>
+          </div>
+          <div class="info-box">
             <div class="info-box-label">Boot Reason</div>
             <div id="infoBootReason" class="info-box-value">—</div>
           </div>
@@ -51,6 +55,7 @@ export class BledDeviceInfo extends HTMLElement {
     this.configWarning = this.querySelector('#configWarning');
     this.infoGitRev = this.querySelector('#infoGitRev');
     this.infoApiVersion = this.querySelector('#infoApiVersion');
+    this.infoEffectAbiVersion = this.querySelector('#infoEffectAbiVersion');
     this.infoBootReason = this.querySelector('#infoBootReason');
     this.infoUptime = this.querySelector('#infoUptime');
     this.infoChannelCount = this.querySelector('#infoChannelCount');
@@ -88,6 +93,7 @@ export class BledDeviceInfo extends HTMLElement {
       this.deviceName.textContent = `(${this.device.displayName})`;
       this.infoGitRev.textContent = info.git_revision;
       this.infoApiVersion.textContent = info.api_version != null ? String(info.api_version) : '—';
+      this.infoEffectAbiVersion.textContent = info.effect_abi_version != null ? String(info.effect_abi_version) : '—';
       this.infoBootReason.textContent = info.boot_reason;
       this.infoUptime.textContent = formatUptime(info.uptime_ms);
       this.infoChannelCount.textContent = info.channel_count != null ? String(info.channel_count) : '—';
