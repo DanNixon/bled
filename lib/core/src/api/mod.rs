@@ -9,3 +9,5 @@ pub use device_info::*;
 pub use file_io::*;
 pub use led_buffer::*;
 pub use rpc::*;
+
+pub const VERSION: i32 = 2;

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub struct DeviceInfo {
     name: DeviceName,
     git_revision: String<32>,
+    api_version: i32,
     boot_reason: BootReason,
     uptime_ms: u64,
     led_buffer_capacity: u64,
@@ -28,6 +29,7 @@ impl DeviceInfo {
         Self {
             name,
             git_revision,
+            api_version: super::VERSION,
             boot_reason,
             uptime_ms,
             led_buffer_capacity,
