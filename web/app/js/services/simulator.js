@@ -789,6 +789,7 @@ export class SimulatedDevice extends EventTarget {
     const info = {
       name: this.deviceName,
       git_revision: `${bled.git_revision()} (sim)`,
+      api_version: bled.api_version(),
       boot_reason: 'Simulator',
       uptime_ms: Math.floor(performance.now() - this._createdAtMs),
       led_buffer_capacity: LED_MEMORY,
