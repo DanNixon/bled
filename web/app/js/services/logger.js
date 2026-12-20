@@ -6,7 +6,7 @@ class LoggerService extends EventTarget {
 
   log(msg, level = 'info') {
     const ts = new Date().toISOString().substring(11, 19);
-    const prefix = level === 'error' ? '❌ ' : level === 'success' ? '✓ ' : '';
+    const prefix = level === 'error' ? '❌ ' : level === 'warn' ? '⚠️ ' : level === 'success' ? '✓ ' : '';
     const formatted = `[${ts}] ${prefix}${msg}`;
     console.log(formatted);
     this.history.push({ msg, level, ts, formatted });
