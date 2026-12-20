@@ -27,6 +27,7 @@ With a device connected:
 
 The panel shows the active effect and its command and parameter buffers.
 Loading an effect replaces any currently active one.
+Effects and presets can also be loaded directly from the file browser in the **SD card** panel using the **Load effect** and **Load preset** action buttons.
 
 At boot the firmware loads `/playlist.json` and starts its first entry if it has any.
 If the playlist is empty or all of its entries fail to load, no effect is active until you load one.
@@ -62,7 +63,7 @@ The full JSON format is documented in [Effect Presets](./configuration-files.md#
 
 A playlist is a list of effects and presets with optional durations and advance rules.
 The default playlist at `/playlist.json` starts automatically at boot.
-Other playlists can be loaded by path from the **Playlist** panel in the web UI.
+Other playlists can be loaded by path from the **Playlist** panel in the web UI, or directly from the file browser in the **SD card** panel using the **Load playlist** action button.
 If a playlist entry fails to load, it is removed and the playlist advances; when the playlist becomes empty, the effect is unloaded.
 The file format is documented in [Playlists](./configuration-files.md#playlists).
 

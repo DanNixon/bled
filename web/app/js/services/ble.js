@@ -4,7 +4,7 @@ import { log } from './logger.js';
 const DEVICE_OPERATIONS = [
   'readDeviceInfo', 'rebootDevice', 'statFixtures', 'readFixtures', 'reloadFixtures',
   'statFile', 'readFile', 'writeFile',
-  'deleteFile', 'listDirectory', 'setChannelPixels', 'setFixturePixels',
+  'deleteFile', 'deleteDirectory', 'listDirectory', 'setChannelPixels', 'setFixturePixels',
   'setSpanPixels', 'commit', 'commitChannels', 'readBufferInfo', 'readBuffer',
   'readBufferRange', 'writeBuffer', 'readActiveEffect', 'writeActiveEffect',
   'readEffectCommandLength', 'readEffectCommand', 'writeEffectCommand',
@@ -373,7 +373,8 @@ export class BleDevice extends EventTarget {
 
   async writeActiveEffect(path) {
     await this.rpc.set_active_effect(path || null);
-    this._log(path ? `Loaded effect module "${path}".` : 'Unloaded active effect.', 'success');
+    this._log(path ? `Loaded effect "${path}".` : 'Unloaded active effect.', 'success');
+    this.dispatchEvent(new CustomEvent('state'));
   }
 
   async readEffectManifest() {
@@ -416,6 +417,7 @@ export class BleDevice extends EventTarget {
   async writeActivePlaylist(path) {
     await this.rpc.set_active_playlist(path || null);
     this._log(path ? `Loaded playlist "${path}".` : 'Unloaded active playlist.', 'success');
+    this.dispatchEvent(new CustomEvent('state'));
   }
 
   async readPlaylist() {
@@ -498,8 +500,26 @@ export class BleDevice extends EventTarget {
     this._log(`Successfully deleted "${path}" on device.`, 'success');
   }
 
-  async listDirectory(path = '/', onProgress = null) {
-    this._log(`Listing directory "${path}" on device...`);
+  async deleteDirectory(path) {
+    await this._deleteDirectoryRecursive(path);
+    this._log(`Successfully deleted "${path}" on device.`, 'success');
+  }
+
+  async _deleteDirectoryRecursive(path) {
+    const entries = await this._listDirectory(path);
+    const dir = path.replace(/\/+$/, '');
+    for (const entry of entries) {
+      const childPath = `${dir}/${entry.name.replace(/^\/+/, '')}`;
+      if (entry.kind === 'Directory') {
+        await this._deleteDirectoryRecursive(childPath);
+      } else {
+        await this.rpc.file_delete(childPath);
+      }
+    }
+    await this.rpc.file_delete(path);
+  }
+
+  async _listDirectory(path = '/', onProgress = null) {
     const entries = [];
     for (let index = 0; ; index++) {
       const entry = await this.rpc.read_dir_entry(path || '/', index);
@@ -507,6 +527,12 @@ export class BleDevice extends EventTarget {
       entries.push(entry);
       if (onProgress) onProgress(entries.length);
     }
+    return entries;
+  }
+
+  async listDirectory(path = '/', onProgress = null) {
+    this._log(`Listing directory "${path}" on device...`);
+    const entries = await this._listDirectory(path, onProgress);
     this._log(`Found ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} in "${path}".`, 'success');
     return entries;
   }
