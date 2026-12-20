@@ -28,7 +28,7 @@ The panel shows the active effect and its command and parameter buffers.
 Loading an effect replaces any currently active one.
 
 At boot the firmware loads `/playlist.json` and starts its first entry if it has any.
-If the default playlist is empty, no effect is active until you load one.
+If the playlist is empty or all of its entries fail to load, no effect is active until you load one.
 
 In the simulator, **Start Simulator** creates a device with a small demo playlist that starts automatically.
 The **Effects** panel works the same way, and the simulator controls also allow uploading a `.wasm` module or `.json` preset from disk.

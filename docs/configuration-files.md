@@ -168,7 +168,7 @@ Use a negative shift to go backwards, or `0` to repeat the same entry.
 ]
 ```
 
-The default playlist is empty (`[]`).
+The default playlist runs the `Fast` and `Slow` presets of `Span Colour Chase` for 10 seconds each (`Shift(1)` after each entry).
 You can also create additional playlist JSON files and activate them by path in the web UI.
 
 ## Effect Presets

@@ -1,6 +1,9 @@
 use super::ConfigFile;
 use crate::sdcard::SdCardStorage;
-use bled_core::effect::{EffectPlaylist, MAX_PLAYLIST_JSON_SIZE};
+use bled_core::effect::{
+    EffectPlaylist, EffectPlaylistEntry, MAX_PLAYLIST_JSON_SIZE, NextPlaylistEntryAction,
+};
+use core::time::Duration;
 use defmt::warn;
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
 
@@ -31,8 +34,23 @@ impl ConfigFile<MAX_PLAYLIST_JSON_SIZE> for EffectPlaylist {
     const PATH: &'static str = DEFAULT_PLAYLIST_PATH;
     const OLD_PATH: &'static str = "/playlist-OLD.json";
 
+    #[inline(never)]
     fn default_value() -> Self {
-        Self::default()
+        Self::new(
+            [
+                EffectPlaylistEntry::new(
+                    "/effects/span_colour_chase/fast.json".try_into().unwrap(),
+                    Some(Duration::from_secs(10)),
+                    NextPlaylistEntryAction::Shift(1),
+                ),
+                EffectPlaylistEntry::new(
+                    "/effects/span_colour_chase/slow.json".try_into().unwrap(),
+                    Some(Duration::from_secs(10)),
+                    NextPlaylistEntryAction::Shift(1),
+                ),
+            ]
+            .into(),
+        )
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ()> {
