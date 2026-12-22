@@ -6,6 +6,7 @@ check:
     @just run-sub matrix-colour-chase check
     @just run-sub matrix-game-of-life check
     @just run-sub matrix-image check
+    @just run-sub matrix-nexus check
     @just run-sub matrix-pride-flags check
     @just run-sub matrix-text check
     @just run-sub span-colour-chase check
@@ -15,6 +16,7 @@ build:
     @just run-sub matrix-colour-chase build
     @just run-sub matrix-game-of-life build
     @just run-sub matrix-image build
+    @just run-sub matrix-nexus build
     @just run-sub matrix-pride-flags build
     @just run-sub matrix-text build
     @just run-sub span-colour-chase build
