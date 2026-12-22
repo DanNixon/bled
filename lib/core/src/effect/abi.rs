@@ -1,8 +1,14 @@
 //! WASM ABI for a BLED effect.
 
 /// ABI version.
+///
 /// The ABI version of the host and effect must match for the effect to be loaded.
 /// There are no backwards or future compatibility guarantees.
+///
+/// Things that should increment this version:
+/// - Any change to this module
+/// - Changes to the `Fixtures` struct, or any struct it contains
+/// - Changes to the manifest format, including command/parameter buffer types
 pub const VERSION: i32 = 7;
 
 /// Maximum number of file bytes loaded in a single chunk via the host file ABI.
