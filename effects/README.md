@@ -10,6 +10,7 @@ The `just -f effects/Justfile dist` recipe (run as part of `just build`) builds 
 | [Matrix Colour Chase](matrix-colour-chase/README.md) | `matrix_colour_chase/matrix_colour_chase.wasm` | At least one `Matrix2d` fixture | Steps one lit pixel through every matrix, cycling colours |
 | [Matrix Game of Life](matrix-game-of-life/README.md) | `matrix_game_of_life/matrix_game_of_life.wasm` | A `Matrix2d` fixture | Three colour-channel Game of Life simulations |
 | [Matrix Image](matrix-image/README.md) | `matrix_image/matrix_image.wasm` | A `Matrix2d` fixture | Reads and displays a binary PPM (`P6`) image from the SD card |
+| [Matrix Nexus](matrix-nexus/README.md) | `matrix_nexus/matrix_nexus.wasm` | A `Matrix2d` fixture | Simulates the original Android Nexus live wallpaper |
 | [Matrix Pride Flags](matrix-pride-flags/README.md) | `matrix_pride_flags/matrix_pride_flags.wasm` | A `Matrix2d` fixture | Displays up to five pride flags side by side |
 | [Matrix Text](matrix-text/README.md) | `matrix_text/matrix_text.wasm` | A `Matrix2d` fixture | Renders static or scrolling text |
 | [Span Colour Chase](span-colour-chase/README.md) | `span_colour_chase/span_colour_chase.wasm` | At least one span | Cycles colours across every span |
