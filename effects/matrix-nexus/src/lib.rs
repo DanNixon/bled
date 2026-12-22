@@ -430,7 +430,7 @@ impl MatrixNexus {
             let head_x = pulse.origin_x + dx * steps;
             let head_y = pulse.origin_y + dy * steps;
 
-            // Leading head (full intensity) + subtle orthogonal glow around the head.
+            // Leading head (full intensity).
             let head_rgb = scale_colour(base_colour, brightness, 255);
             if add_pixel(
                 target_fixture_idx,
@@ -444,28 +444,6 @@ impl MatrixNexus {
             .is_err()
             {
                 return RenderResult::Error;
-            }
-
-            let glow_rgb = scale_colour(base_colour, brightness, 64);
-            for (gx, gy) in [
-                (head_x + 1, head_y),
-                (head_x - 1, head_y),
-                (head_x, head_y + 1),
-                (head_x, head_y - 1),
-            ] {
-                if add_pixel(
-                    target_fixture_idx,
-                    &target_matrix,
-                    fixtures,
-                    pixels,
-                    gx,
-                    gy,
-                    glow_rgb,
-                )
-                .is_err()
-                {
-                    return RenderResult::Error;
-                }
             }
 
             // Fading trail behind the head, bounded by how far the pulse has travelled.
