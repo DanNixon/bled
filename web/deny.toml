@@ -1,0 +1,24 @@
+[advisories]
+version = 2
+db-path = "~/.cargo/advisory-db"
+db-urls = [ "https://github.com/rustsec/advisory-db" ]
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "MPL-2.0",
+  "Unicode-3.0",
+]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+allow-git = [
+  "https://github.com/DanNixon/embedded-graphics?rev=5062fdbc647958642c4c5b652509fc6f8299bfae",
+]
