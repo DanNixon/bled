@@ -11,3 +11,4 @@ clippy:
 
 check: clippy test
     cargo fmt --check
+    cargo deny check

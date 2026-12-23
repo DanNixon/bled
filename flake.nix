@@ -16,6 +16,7 @@
 
         # Rust toolchain
         rustup
+        cargo-deny
         flip-link
         probe-rs-tools
         picotool

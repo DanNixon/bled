@@ -1,0 +1,33 @@
+[advisories]
+version = 2
+db-path = "~/.cargo/advisory-db"
+db-urls = [ "https://github.com/rustsec/advisory-db" ]
+ignore = [
+  "RUSTSEC-2024-0436",
+  "RUSTSEC-2026-0110",
+  "RUSTSEC-2026-0387",
+]
+
+[licenses]
+version = 2
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "0BSD",
+  "Unicode-3.0",
+]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+allow-git = [
+  "https://github.com/embassy-rs/embassy.git?rev=2add3add84745a4aa0c9bac6b0ecb43a820d4b54",
+  "https://github.com/embassy-rs/trouble.git?rev=2e4432b0fa4ec66a02c0e767145e2757c1bcd243",
+  "https://github.com/embassy-rs/unitrait?rev=bb96601b3d293fa27d1ca2891f6ea148e534e433",
+  "https://github.com/embassy-rs/xarxa?rev=93228f1ec64720122016be52be4671e413fa92a9",
+  "https://github.com/embassy-rs/rp-pac?rev=c2e27609b021c444f634673155318977d7f0bdf6",
+  "https://github.com/DanNixon/embedded-graphics?rev=5062fdbc647958642c4c5b652509fc6f8299bfae",
+]

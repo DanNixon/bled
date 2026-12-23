@@ -5,6 +5,7 @@ fmt:
 
 check: clippy
     cargo fmt --check
+    cargo deny check
 
 clippy: \
     (clippy-board "backpack-pico2") \
