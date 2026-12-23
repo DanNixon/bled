@@ -77,9 +77,9 @@ cyw43 = { version = "0.7.0", features = ["defmt", "firmware-logs", "bluetooth"],
 cyw43-pio = { version = "0.10.0", features = ["defmt"], optional = true }
 defmt = "1.0.1"
 defmt-rtt = "1.0.0"
-embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread", "defmt"] }
+embassy-executor = { version = "0.10.0", features = ["defmt"] }
 embassy-futures = "0.1.2"
-embassy-rp = { version = "0.10.0", features = ["defmt", "unstable-pac", "time-driver", "critical-section-impl", "rp235xa"] }
+embassy-rp = { version = "0.10.0", features = ["defmt", "unstable-pac", "time-driver", "critical-section-impl", "rp235xa", "executor-thread"] }
 embassy-sync = "0.8.0"
 embassy-time = { version = "0.5.0", features = ["defmt"] }
 embassy-usb = { version = "0.6.0", features = ["defmt"] }

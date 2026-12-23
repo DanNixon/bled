@@ -121,24 +121,12 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
             Ok(()) => Response::Ok,
             Err(()) => Response::Error(ApiError::EffectFailure),
         },
-        Request::EffectManifestStat => {
-            match effect::with_active_effect_manifest(|manifest| {
-                manifest
-                    .map(|bytes| bytes.len() as u64)
-                    .ok_or(ApiError::NoActiveEffect)
-            })
-            .await
-            {
-                Ok(size) => Response::Size(size),
-                Err(error) => Response::Error(error),
-            }
-        }
+        Request::EffectManifestStat => match effect::effect_manifest_size().await {
+            Some(size) => Response::Size(size as u64),
+            None => Response::Error(ApiError::NoActiveEffect),
+        },
         Request::EffectManifestRead { offset, length } => {
-            match effect::with_active_effect_manifest(|manifest| {
-                read_window(manifest, offset, length, ApiError::NoActiveEffect)
-            })
-            .await
-            {
+            match effect::read_effect_manifest(offset, length).await {
                 Ok(data) => Response::Data(data),
                 Err(error) => Response::Error(error),
             }
@@ -151,7 +139,7 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
             Ok(data) => Response::Data(data),
             Err(()) => Response::Error(effect_error().await),
         },
-        Request::EffectCommandWrite { data } => match effect::write_effect_command(&data).await {
+        Request::EffectCommandWrite { data } => match effect::write_effect_command(data).await {
             Ok(()) => Response::Ok,
             Err(()) => Response::Error(effect_error().await),
         },
@@ -164,7 +152,7 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
             Err(()) => Response::Error(effect_error().await),
         },
         Request::EffectParameterWrite { data } => {
-            match effect::write_effect_parameters(&data).await {
+            match effect::write_effect_parameters(data).await {
                 Ok(()) => Response::Ok,
                 Err(()) => Response::Error(effect_error().await),
             }
@@ -266,7 +254,7 @@ fn encode_playlist_window(
 }
 
 /// Reads a window of up to `MAX_CHUNK_SIZE` bytes from optional source bytes.
-fn read_window(
+pub(crate) fn read_window(
     bytes: Option<&[u8]>,
     offset: u32,
     length: u32,

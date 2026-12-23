@@ -25,17 +25,29 @@ use bled_core::api::{BootReason, DeviceInfo};
 use defmt::{error, info, unwrap};
 use defmt_rtt as _;
 use embassy_executor::Spawner;
+use embassy_rp::{
+    executor::Executor,
+    multicore::{Stack, spawn_core1},
+};
 use embassy_time::{Duration, Instant};
 use embedded_alloc::LlffHeap as Heap;
 use panic_probe as _;
 use portable_atomic as _;
+use static_cell::StaticCell;
 
 const HEAP_SIZE: usize = 256 * 1024;
+const CORE1_STACK_SIZE: usize = 64 * 1024;
 
 #[global_allocator]
 static HEAP: Heap = Heap::empty();
 
-#[embassy_executor::main]
+static mut CORE1_STACK: Stack<CORE1_STACK_SIZE> = Stack::new();
+static EXECUTOR1: StaticCell<Executor> = StaticCell::new();
+
+#[embassy_executor::main(
+    executor = "embassy_rp::executor::Executor",
+    entry = "cortex_m_rt::entry"
+)]
 async fn main(spawner: Spawner) {
     unsafe {
         embedded_alloc::init!(HEAP, HEAP_SIZE);
@@ -124,6 +136,16 @@ async fn main(spawner: Spawner) {
 
         spawner.spawn(unwrap!(leds::task(r.led)));
         leds::draw().await;
+
+        let sd_core1 = sd.clone();
+        spawn_core1(
+            p.CORE1,
+            unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) },
+            move || {
+                let executor1 = EXECUTOR1.init(Executor::new());
+                executor1.run(|spawner| spawner.spawn(unwrap!(effect::runtime_task(sd_core1))));
+            },
+        );
 
         spawner.spawn(unwrap!(effect::task(sd.clone())));
         spawner.spawn(unwrap!(playlist::task(sd)));

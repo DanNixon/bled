@@ -5,16 +5,16 @@ mod instance;
 mod loader;
 
 pub(crate) use active::{
-    active_effect_path, effect_command_size, effect_parameter_size, read_effect_command,
-    read_effect_parameters, with_active_effect_manifest, write_effect_command,
-    write_effect_parameters,
+    active_effect_path, effect_command_size, effect_manifest_size, effect_parameter_size,
+    read_effect_command, read_effect_manifest, read_effect_parameters, runtime_task,
+    write_effect_command, write_effect_parameters,
 };
 use instance::{EffectError, EffectInstance};
 
 use crate::sdcard::SdCardStorage;
 use active::{activate_effect_direct, render_active_effect, unload_active_effect};
 use bled_core::PathString;
-use defmt::{debug, warn};
+use defmt::{info, warn};
 use embassy_futures::select::{Either, select};
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex, signal::Signal,
@@ -54,7 +54,7 @@ pub(crate) async fn reload_fixtures() {
 
 async fn handle_control_request(sd: &SdCardStorage, request: ControlRequest) {
     let result = match request {
-        ControlRequest::ActivateEffect(path) => activate_effect_direct(sd, path).await,
+        ControlRequest::ActivateEffect(path) => activate_effect_direct(path).await,
         ControlRequest::ReloadFixtures => {
             reload_fixtures_and_effect(sd).await;
             Ok(())
@@ -68,7 +68,7 @@ async fn reload_fixtures_and_effect(sd: &SdCardStorage) {
     let active_effect = unload_active_effect().await;
     crate::config::reload_fixtures(sd).await;
     if let Some(path) = active_effect
-        && activate_effect_direct(sd, Some(path)).await.is_err()
+        && activate_effect_direct(Some(path)).await.is_err()
     {
         warn!("Failed to reload active effect after fixture reload");
         crate::playlist::notify_effect_failed();
@@ -80,10 +80,6 @@ pub(crate) async fn task(sd: SdCardStorage) -> ! {
     let start = Instant::now();
 
     loop {
-        while let Ok(request) = CONTROL_REQUEST.try_receive() {
-            handle_control_request(&sd, request).await;
-        }
-
         let now_ms = Instant::now()
             .duration_since(start)
             .as_millis()
@@ -98,18 +94,18 @@ pub(crate) async fn task(sd: SdCardStorage) -> ! {
         let elapsed_ms = after_render.duration_since(start).as_millis();
         let delay_ms = frame.draw_time_ms.saturating_sub(elapsed_ms);
 
-        debug!("Next frame in: {}ms", delay_ms);
+        info!("Next frame draw in : {}ms", delay_ms);
 
-        if delay_ms > 0
-            && let Either::First(request) =
-                select(CONTROL_REQUEST.receive(), Timer::after_millis(delay_ms)).await
-        {
-            handle_control_request(&sd, request).await;
-            continue;
-        }
-
-        if frame.changed {
-            crate::leds::draw().await;
+        match select(CONTROL_REQUEST.receive(), Timer::after_millis(delay_ms)).await {
+            Either::First(request) => {
+                handle_control_request(&sd, request).await;
+                continue;
+            }
+            Either::Second(_) => {
+                if frame.changed {
+                    crate::leds::draw().await;
+                }
+            }
         }
     }
 }

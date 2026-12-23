@@ -854,7 +854,6 @@ version = "0.10.0"
 source = "git+https://github.com/embassy-rs/embassy.git?rev=2add3add84745a4aa0c9bac6b0ecb43a820d4b54#2add3add84745a4aa0c9bac6b0ecb43a820d4b54"
 dependencies = [
  "cordyceps",
- "cortex-m",
  "critical-section",
  "defmt 1.2.0",
  "document-features",
@@ -928,6 +927,8 @@ dependencies = [
  "document-features",
  "embassy-crypto",
  "embassy-embedded-hal",
+ "embassy-executor",
+ "embassy-executor-macros",
  "embassy-futures 0.1.2 (git+https://github.com/embassy-rs/embassy.git?rev=2add3add84745a4aa0c9bac6b0ecb43a820d4b54)",
  "embassy-hal-internal",
  "embassy-sync",

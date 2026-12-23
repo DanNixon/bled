@@ -2,11 +2,12 @@ use super::{EffectError, EffectInstance, loader};
 use crate::sdcard::SdCardStorage;
 use bled_core::{
     PathString,
-    api::{Chunk, MAX_CHUNK_SIZE},
+    api::{ApiError, Chunk, MAX_CHUNK_SIZE},
     effect::abi::export::RenderResult,
 };
 use defmt::{debug, info, warn};
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex};
+use embassy_time::Duration;
 
 const DEFAULT_FRAME_INTERVAL: u64 = 100;
 
@@ -20,80 +21,231 @@ struct ActiveEffect {
     instance: EffectInstance,
 }
 
-static ACTIVE_EFFECT: Mutex<CriticalSectionRawMutex, Option<ActiveEffect>> = Mutex::new(None);
+enum RuntimeCommand {
+    Unload,
+    Activate(Option<PathString>),
+    ActivePath,
+    ManifestStat,
+    ManifestRead { offset: u32, length: u32 },
+    CommandStat,
+    CommandRead,
+    CommandWrite(Chunk),
+    ParameterStat,
+    ParameterRead,
+    ParameterWrite(Chunk),
+    Render { now_ms: i32 },
+}
+
+enum RuntimeResponse {
+    Path(Option<PathString>),
+    Status(Result<(), ()>),
+    Size(Result<usize, ()>),
+    Chunk(Result<Chunk, ()>),
+    ManifestStat(Option<usize>),
+    ManifestChunk(Result<Chunk, ApiError>),
+    Rendered(Result<RenderedFrame, ()>),
+}
+
+static RUNTIME_MUTEX: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
+static COMMAND_CHANNEL: Channel<CriticalSectionRawMutex, RuntimeCommand, 1> = Channel::new();
+static RESPONSE_CHANNEL: Channel<CriticalSectionRawMutex, RuntimeResponse, 1> = Channel::new();
+
+async fn send_runtime_command(command: RuntimeCommand) -> RuntimeResponse {
+    let _guard = RUNTIME_MUTEX.lock().await;
+    COMMAND_CHANNEL.send(command).await;
+    embassy_time::with_timeout(Duration::from_secs(1), RESPONSE_CHANNEL.receive())
+        .await
+        .unwrap()
+}
 
 /// Unloads the currently active effect, if any, and returns its path.
-#[inline(never)]
 pub(super) async fn unload_active_effect() -> Option<PathString> {
-    ACTIVE_EFFECT
-        .lock()
-        .await
-        .take()
-        .map(|effect| effect.module_path)
+    match send_runtime_command(RuntimeCommand::Unload).await {
+        RuntimeResponse::Path(path) => path,
+        _ => unreachable!(),
+    }
 }
 
 /// Activates an effect given a path to either a WASM module or JSON preset.
-#[inline(never)]
-pub(super) async fn activate_effect_direct(
+pub(super) async fn activate_effect_direct(path: Option<PathString>) -> Result<(), ()> {
+    match send_runtime_command(RuntimeCommand::Activate(path)).await {
+        RuntimeResponse::Status(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn active_effect_path() -> Option<PathString> {
+    match send_runtime_command(RuntimeCommand::ActivePath).await {
+        RuntimeResponse::Path(path) => path,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn effect_manifest_size() -> Option<usize> {
+    match send_runtime_command(RuntimeCommand::ManifestStat).await {
+        RuntimeResponse::ManifestStat(size) => size,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn read_effect_manifest(offset: u32, length: u32) -> Result<Chunk, ApiError> {
+    match send_runtime_command(RuntimeCommand::ManifestRead { offset, length }).await {
+        RuntimeResponse::ManifestChunk(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn effect_command_size() -> Result<usize, ()> {
+    match send_runtime_command(RuntimeCommand::CommandStat).await {
+        RuntimeResponse::Size(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn read_effect_command() -> Result<Chunk, ()> {
+    match send_runtime_command(RuntimeCommand::CommandRead).await {
+        RuntimeResponse::Chunk(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn write_effect_command(data: Chunk) -> Result<(), ()> {
+    match send_runtime_command(RuntimeCommand::CommandWrite(data)).await {
+        RuntimeResponse::Status(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn effect_parameter_size() -> Result<usize, ()> {
+    match send_runtime_command(RuntimeCommand::ParameterStat).await {
+        RuntimeResponse::Size(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn read_effect_parameters() -> Result<Chunk, ()> {
+    match send_runtime_command(RuntimeCommand::ParameterRead).await {
+        RuntimeResponse::Chunk(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn write_effect_parameters(data: Chunk) -> Result<(), ()> {
+    match send_runtime_command(RuntimeCommand::ParameterWrite(data)).await {
+        RuntimeResponse::Status(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+/// Queries the active effect's next frame draw time, renders the frame for that target time,
+/// and copies changed pixel data into the LED buffer.
+///
+/// If the active effect fails at any point, it is unloaded and `Err(())` is returned.
+pub(super) async fn render_active_effect(now_ms: i32) -> Result<RenderedFrame, ()> {
+    match send_runtime_command(RuntimeCommand::Render { now_ms }).await {
+        RuntimeResponse::Rendered(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+/// Runs the WASM effect runtime loop on Core 1.
+#[embassy_executor::task]
+pub(crate) async fn runtime_task(sd: SdCardStorage) -> ! {
+    let mut active_effect: Option<ActiveEffect> = None;
+
+    loop {
+        let command = COMMAND_CHANNEL.receive().await;
+        let response = handle_runtime_command(&sd, &mut active_effect, command).await;
+        RESPONSE_CHANNEL.send(response).await;
+    }
+}
+
+async fn handle_runtime_command(
     sd: &SdCardStorage,
+    active_effect: &mut Option<ActiveEffect>,
+    command: RuntimeCommand,
+) -> RuntimeResponse {
+    match command {
+        RuntimeCommand::Unload => {
+            RuntimeResponse::Path(active_effect.take().map(|effect| effect.module_path))
+        }
+        RuntimeCommand::Activate(path) => {
+            RuntimeResponse::Status(handle_activate(sd, active_effect, path).await)
+        }
+        RuntimeCommand::ActivePath => RuntimeResponse::Path(
+            active_effect
+                .as_ref()
+                .map(|effect| effect.module_path.clone()),
+        ),
+        RuntimeCommand::ManifestStat => RuntimeResponse::ManifestStat(
+            active_effect
+                .as_ref()
+                .map(|effect| effect.instance.manifest_bytes().len()),
+        ),
+        RuntimeCommand::ManifestRead { offset, length } => {
+            RuntimeResponse::ManifestChunk(crate::api::read_window(
+                active_effect
+                    .as_ref()
+                    .map(|effect| effect.instance.manifest_bytes()),
+                offset,
+                length,
+                ApiError::NoActiveEffect,
+            ))
+        }
+        RuntimeCommand::CommandStat => {
+            RuntimeResponse::Size(with_active_effect(active_effect, |effect| {
+                effect.command_size()
+            }))
+        }
+        RuntimeCommand::CommandRead => {
+            RuntimeResponse::Chunk(with_active_effect(active_effect, |effect| {
+                read_chunk(|buf| effect.read_command_data(buf))
+            }))
+        }
+        RuntimeCommand::CommandWrite(data) => {
+            RuntimeResponse::Status(with_active_effect(active_effect, |effect| {
+                effect.write_command_data(&data)
+            }))
+        }
+        RuntimeCommand::ParameterStat => {
+            RuntimeResponse::Size(with_active_effect(active_effect, |effect| {
+                effect.parameter_size()
+            }))
+        }
+        RuntimeCommand::ParameterRead => {
+            RuntimeResponse::Chunk(with_active_effect(active_effect, |effect| {
+                read_chunk(|buf| effect.read_parameter_data(buf))
+            }))
+        }
+        RuntimeCommand::ParameterWrite(data) => {
+            RuntimeResponse::Status(with_active_effect(active_effect, |effect| {
+                effect.write_parameter_data(&data)
+            }))
+        }
+        RuntimeCommand::Render { now_ms } => {
+            RuntimeResponse::Rendered(handle_render(active_effect, now_ms).await)
+        }
+    }
+}
+
+#[inline(never)]
+async fn handle_activate(
+    sd: &SdCardStorage,
+    active_effect: &mut Option<ActiveEffect>,
     path: Option<PathString>,
 ) -> Result<(), ()> {
-    *ACTIVE_EFFECT.lock().await = None;
+    *active_effect = None;
 
     if let Some(module_path) = path {
         let instance = loader::load(sd, module_path.as_str()).await?;
         info!("Loaded effect: {}", module_path.as_str());
-        *ACTIVE_EFFECT.lock().await = Some(ActiveEffect {
+        *active_effect = Some(ActiveEffect {
             module_path,
             instance,
         });
     }
 
     Ok(())
-}
-
-pub(crate) async fn active_effect_path() -> Option<PathString> {
-    ACTIVE_EFFECT
-        .lock()
-        .await
-        .as_ref()
-        .map(|effect| effect.module_path.clone())
-}
-
-/// Access manifest bytes only while holding the active effect lock, without copying the manifest.
-pub(crate) async fn with_active_effect_manifest<T>(
-    operation: impl FnOnce(Option<&[u8]>) -> T,
-) -> T {
-    let active = ACTIVE_EFFECT.lock().await;
-    operation(
-        active
-            .as_ref()
-            .map(|effect| effect.instance.manifest_bytes()),
-    )
-}
-
-pub(crate) async fn effect_command_size() -> Result<usize, ()> {
-    with_active_effect(|effect| effect.command_size()).await
-}
-
-pub(crate) async fn read_effect_command() -> Result<Chunk, ()> {
-    with_active_effect(|effect| read_chunk(|buf| effect.read_command_data(buf))).await
-}
-
-pub(crate) async fn write_effect_command(buf: &[u8]) -> Result<(), ()> {
-    with_active_effect(|effect| effect.write_command_data(buf)).await
-}
-
-pub(crate) async fn effect_parameter_size() -> Result<usize, ()> {
-    with_active_effect(|effect| effect.parameter_size()).await
-}
-
-pub(crate) async fn read_effect_parameters() -> Result<Chunk, ()> {
-    with_active_effect(|effect| read_chunk(|buf| effect.read_parameter_data(buf))).await
-}
-
-pub(crate) async fn write_effect_parameters(buf: &[u8]) -> Result<(), ()> {
-    with_active_effect(|effect| effect.write_parameter_data(buf)).await
 }
 
 fn read_chunk(
@@ -108,11 +260,11 @@ fn read_chunk(
     Ok(chunk)
 }
 
-async fn with_active_effect<T>(
+fn with_active_effect<T>(
+    active_effect: &mut Option<ActiveEffect>,
     operation: impl FnOnce(&mut EffectInstance) -> Result<T, EffectError>,
 ) -> Result<T, ()> {
-    let mut active = ACTIVE_EFFECT.lock().await;
-    let effect = active.as_mut().ok_or(())?;
+    let effect = active_effect.as_mut().ok_or(())?;
     operation(&mut effect.instance).map_err(|error| {
         warn!(
             "Effect data exchange failed: {}",
@@ -121,12 +273,10 @@ async fn with_active_effect<T>(
     })
 }
 
-/// Queries the active effect's next frame draw time, renders the frame for that target time,
-/// and copies changed pixel data into the LED buffer.
-///
-/// If the active effect fails at any point, it is unloaded and `Err(())` is returned.
-pub(super) async fn render_active_effect(now_ms: i32) -> Result<RenderedFrame, ()> {
-    let mut active_effect = ACTIVE_EFFECT.lock().await;
+async fn handle_render(
+    active_effect: &mut Option<ActiveEffect>,
+    now_ms: i32,
+) -> Result<RenderedFrame, ()> {
     let Some(effect) = active_effect.as_mut() else {
         return Ok(RenderedFrame {
             draw_time_ms: (now_ms as u64).saturating_add(DEFAULT_FRAME_INTERVAL),
@@ -183,15 +333,15 @@ async fn render_instance(instance: &mut EffectInstance, now_ms: i32) -> Result<R
 }
 
 async fn copy_frame_to_leds(instance: &mut EffectInstance) -> Result<(), ()> {
-    let mut channel_data = crate::leds::data().await;
-    let host_len = channel_data.len();
-
     let guest_len = instance.frame_size().map_err(|error| {
         warn!(
             "Failed to read effect frame length: {}",
             defmt::Debug2Format(&error)
         );
     })?;
+
+    let mut channel_data = crate::leds::data().await;
+    let host_len = channel_data.len();
 
     if guest_len != host_len {
         warn!(
