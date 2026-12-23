@@ -3,8 +3,8 @@ use crate::sdcard::SdCardStorage;
 use bled_core::{
     ChannelNumber, RGB8,
     config::{
-        BrightnessLimit, ChannelBrightnessLimits, Fixture, Fixtures, LinearArray,
-        MAX_FIXTURES_JSON_SIZE, PixelLayout, PixelSpan,
+        BrightnessLimit, BrightnessLimitMode, ChannelBrightnessLimits, Fixture, Fixtures,
+        LinearArray, MAX_FIXTURES_JSON_SIZE, PixelLayout, PixelSpan,
     },
 };
 use defmt::{info, warn};
@@ -36,6 +36,8 @@ impl ConfigFile<MAX_FIXTURES_JSON_SIZE> for Fixtures {
 
     #[inline(never)]
     fn default_value() -> Self {
+        let limit = BrightnessLimit::new(BrightnessLimitMode::Rescale, RGB8::new(15, 15, 15));
+
         let onboard_leds = Fixture::new(
             "onboard".try_into().unwrap(),
             PixelLayout::LinearArray(LinearArray::default()),
@@ -45,28 +47,28 @@ impl ConfigFile<MAX_FIXTURES_JSON_SIZE> for Fixtures {
                     ChannelNumber::new(0),
                     0,
                     1,
-                    BrightnessLimit::default(),
+                    limit,
                 ),
                 PixelSpan::new(
                     "led".try_into().unwrap(),
                     ChannelNumber::new(1),
                     0,
                     1,
-                    BrightnessLimit::default(),
+                    limit,
                 ),
                 PixelSpan::new(
                     "led".try_into().unwrap(),
                     ChannelNumber::new(2),
                     0,
                     1,
-                    BrightnessLimit::default(),
+                    limit,
                 ),
                 PixelSpan::new(
                     "led".try_into().unwrap(),
                     ChannelNumber::new(3),
                     0,
                     1,
-                    BrightnessLimit::default(),
+                    limit,
                 ),
             ]
             .into(),

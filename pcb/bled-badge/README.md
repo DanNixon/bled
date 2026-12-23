@@ -26,10 +26,10 @@ Appropriate `fixtures.json`:
       "linear_array": {}
     },
     "spans": [
-      {"name": "led", "channel": 0, "start": 0, "length": 1, "limit": {"mode": "clamp", "limit": {"r": 31, "g": 31, "b": 31}}},
-      {"name": "led", "channel": 1, "start": 0, "length": 1, "limit": {"mode": "clamp", "limit": {"r": 31, "g": 31, "b": 31}}},
-      {"name": "led", "channel": 2, "start": 0, "length": 1, "limit": {"mode": "clamp", "limit": {"r": 31, "g": 31, "b": 31}}},
-      {"name": "led", "channel": 3, "start": 0, "length": 1, "limit": {"mode": "clamp", "limit": {"r": 31, "g": 31, "b": 31}}}
+      {"name": "led", "channel": 0, "start": 0, "length": 1, "limit": {"mode": "rescale", "limit": {"r": 15, "g": 15, "b": 15}}},
+      {"name": "led", "channel": 1, "start": 0, "length": 1, "limit": {"mode": "rescale", "limit": {"r": 15, "g": 15, "b": 15}}},
+      {"name": "led", "channel": 2, "start": 0, "length": 1, "limit": {"mode": "rescale", "limit": {"r": 15, "g": 15, "b": 15}}},
+      {"name": "led", "channel": 3, "start": 0, "length": 1, "limit": {"mode": "rescale", "limit": {"r": 15, "g": 15, "b": 15}}}
     ]
   },
   {
@@ -44,10 +44,10 @@ Appropriate `fixtures.json`:
       }
     },
     "spans": [
-      {"name": "top",     "channel": 3, "start": 1, "length": 150, "limit": {"mode": "clamp", "limit": {"r": 7, "g": 7, "b": 7}}},
-      {"name": "up-mid",  "channel": 1, "start": 1, "length": 150, "limit": {"mode": "clamp", "limit": {"r": 7, "g": 7, "b": 7}}},
-      {"name": "low-mid", "channel": 2, "start": 1, "length": 150, "limit": {"mode": "clamp", "limit": {"r": 7, "g": 7, "b": 7}}},
-      {"name": "bottom",  "channel": 0, "start": 1, "length": 150, "limit": {"mode": "clamp", "limit": {"r": 7, "g": 7, "b": 7}}}
+      {"name": "top",     "channel": 3, "start": 1, "length": 150, "limit": {"mode": "rescale", "limit": {"r": 7, "g": 7, "b": 7}}},
+      {"name": "up-mid",  "channel": 1, "start": 1, "length": 150, "limit": {"mode": "rescale", "limit": {"r": 7, "g": 7, "b": 7}}},
+      {"name": "low-mid", "channel": 2, "start": 1, "length": 150, "limit": {"mode": "rescale", "limit": {"r": 7, "g": 7, "b": 7}}},
+      {"name": "bottom",  "channel": 0, "start": 1, "length": 150, "limit": {"mode": "rescale", "limit": {"r": 7, "g": 7, "b": 7}}}
     ]
   }
 ]
