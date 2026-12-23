@@ -20,9 +20,7 @@ Parameter buffer: 3 bytes.
 | Field | Offset | Type | Default | Description |
 | :-- | :-- | :-- | :-- | :-- |
 | Delay | 0–1 | `u16` little-endian | 100 ms | Time between pixel steps. Values below 1 are treated as 1 ms. |
-| Brightness | 2 | `u8` | 15 | Maximum channel intensity used for the lit pixel. |
-
-For example, `parameters: [100, 0, 15]` in a preset sets a 100 ms delay and brightness 15.
+| Brightness | 2 | `u8` | 255 | Maximum channel intensity used for the lit pixel. |
 
 ## Presets
 

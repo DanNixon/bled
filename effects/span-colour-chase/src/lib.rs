@@ -28,7 +28,7 @@ impl Effect for SpanColourChase {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
         let mut params = ctx.parameters_mut();
         params.set(&PARAM_DELAY, 500).unwrap();
-        params.set(&PARAM_BRIGHTNESS, 0x0F).unwrap();
+        params.set(&PARAM_BRIGHTNESS, 0xFF).unwrap();
 
         Ok(Self {
             span_index: 0,

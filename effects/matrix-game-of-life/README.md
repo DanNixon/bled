@@ -31,6 +31,4 @@ Parameter buffer: 5 bytes.
 
 ## Presets
 
-| Preset | Notes |
-| :-- | :-- |
-| Dim GoL (`dim-gol.json`) | Brightness 31 on every channel. |
+No bundled presets.
