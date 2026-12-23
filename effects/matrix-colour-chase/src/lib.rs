@@ -30,7 +30,7 @@ impl Effect for MatrixColourChase {
     fn new(ctx: &mut Context<'_>) -> Result<Self, ()> {
         let mut params = ctx.parameters_mut();
         params.set(&PARAM_DELAY, 100).unwrap();
-        params.set(&PARAM_BRIGHTNESS, 0x0F).unwrap();
+        params.set(&PARAM_BRIGHTNESS, 0xFF).unwrap();
 
         Ok(Self {
             colour_index: 0,

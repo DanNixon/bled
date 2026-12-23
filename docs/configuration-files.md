@@ -157,12 +157,12 @@ Use a negative shift to go backwards, or `0` to repeat the same entry.
     "duration": 30000
   },
   {
-    "path": "/effects/matrix_game_of_life/dim-gol.json",
+    "path": "/effects/span_colour_chase/fast.json",
     "duration": 10000,
     "after": "random"
   },
   {
-    "path": "/effects/span_colour_chase/span_colour_chase.wasm",
+    "path": "/effects/matrix_game_of_life/matrix_game_of_life.wasm",
     "after": { "shift": -1 }
   }
 ]

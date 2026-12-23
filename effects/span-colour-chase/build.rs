@@ -7,7 +7,7 @@ fn preset_for_delay(name: &str, delay_ms: u16) -> EffectPreset {
     let mut raw = [0u8; 3];
     let mut buf = TypedBufferMut::new(&mut raw);
     buf.set(&PARAM_DELAY, delay_ms).unwrap();
-    buf.set(&PARAM_BRIGHTNESS, 0x0F).unwrap();
+    buf.set(&PARAM_BRIGHTNESS, 0xFF).unwrap();
 
     EffectPreset::new(
         name.try_into().unwrap(),
