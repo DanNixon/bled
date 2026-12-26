@@ -22,6 +22,7 @@
         picotool
         wasm-pack
         binaryen
+        trunk
 
         # PCB tools
         kikit
