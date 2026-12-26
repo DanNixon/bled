@@ -187,10 +187,10 @@ impl MatrixText {
         let last = TypedBuffer::new(&self.last_parameters);
 
         let params_changed = parameters != &self.last_parameters;
+        let text = params.get_utf8_lossy(&PARAM_TEXT).unwrap();
         let font_or_text_changed = params.get(&PARAM_FONT).unwrap()
             != last.get(&PARAM_FONT).unwrap()
-            || params.get_utf8_lossy(&PARAM_TEXT).unwrap()
-                != last.get_utf8_lossy(&PARAM_TEXT).unwrap();
+            || text != last.get_utf8_lossy(&PARAM_TEXT).unwrap();
 
         if font_or_text_changed {
             self.scroll_pos = 0;
@@ -203,7 +203,6 @@ impl MatrixText {
         let bg_rgb = params.get(&PARAM_BG_COLOUR).unwrap();
         let text_colour = Rgb888::new(text_rgb.r, text_rgb.g, text_rgb.b);
         let bg_colour = Rgb888::new(bg_rgb.r, bg_rgb.g, bg_rgb.b);
-        let text = params.get_utf8_lossy(&PARAM_TEXT).unwrap();
 
         let text_width = if text.is_empty() {
             0
