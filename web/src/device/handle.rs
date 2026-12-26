@@ -10,11 +10,11 @@ use super::{
     },
 };
 use bled_core::{
-    PathString,
+    PathString, RGB8,
     api::{ActivePlaylistInfo, DeviceInfo, DirEntry, DirEntryType, EffectStatus},
     effect::{EffectManifest, EffectPlaylist},
 };
-use std::{future::Future, pin::Pin};
+use std::{future::Future, ops::Range, pin::Pin};
 
 /// Erases which transport a device is connected over, so [`DeviceRpc`] can be used
 /// uniformly regardless of how the device was connected.
@@ -299,5 +299,83 @@ impl Device {
 
         bled_core::io::decode_postcard(&bytes)
             .map_err(|error| format!("failed to decode playlist: {error}"))
+    }
+
+    pub async fn commit(&mut self) -> Result<(), RpcError> {
+        self.rpc.commit().await
+    }
+
+    /// Sets `count` pixels to `colour` starting at span-local pixel index `start`, then
+    /// commits unless `auto_commit` is `false`.
+    pub async fn set_span_pixels(
+        &mut self,
+        fixture_index: usize,
+        span_index: usize,
+        start: u32,
+        count: u32,
+        colour: RGB8,
+        auto_commit: bool,
+    ) -> Result<(), RpcError> {
+        let range = self
+            .config
+            .as_ref()
+            .and_then(|config| {
+                config.span_pixel_byte_range(fixture_index, span_index, start, count)
+            })
+            .ok_or(RpcError::InvalidArgument("unknown fixture or span"))?;
+        self.write_pixel_range(range, colour).await?;
+        if auto_commit {
+            self.commit().await?;
+        }
+        Ok(())
+    }
+
+    /// Sets `count` pixels to `colour` starting at fixture-local pixel index `start`
+    /// (the fixture's spans concatenated in definition order), then commits unless
+    /// `auto_commit` is `false`.
+    pub async fn set_fixture_pixels(
+        &mut self,
+        fixture_index: usize,
+        start: u32,
+        count: u32,
+        colour: RGB8,
+        auto_commit: bool,
+    ) -> Result<(), RpcError> {
+        let ranges = self
+            .config
+            .as_ref()
+            .map(|config| config.fixture_pixel_byte_ranges(fixture_index, start, count))
+            .unwrap_or_default();
+        for range in ranges {
+            self.write_pixel_range(range, colour).await?;
+        }
+        if auto_commit {
+            self.commit().await?;
+        }
+        Ok(())
+    }
+
+    /// Fills a byte range of the LED data buffer with repeated `colour` pixels.
+    async fn write_pixel_range(
+        &mut self,
+        range: Range<usize>,
+        colour: RGB8,
+    ) -> Result<(), RpcError> {
+        let offset = u32::try_from(range.start)
+            .map_err(|_| RpcError::InvalidArgument("pixel offset is out of range"))?;
+        let byte_len = range.end.saturating_sub(range.start);
+        let pixel_data: Vec<u8> = [colour.r, colour.g, colour.b]
+            .into_iter()
+            .cycle()
+            .take(byte_len)
+            .collect();
+
+        for chunk_offset in (0..pixel_data.len()).step_by(bled_core::api::MAX_CHUNK_SIZE) {
+            let end = (chunk_offset + bled_core::api::MAX_CHUNK_SIZE).min(pixel_data.len());
+            self.rpc
+                .led_buffer_write(offset + chunk_offset as u32, &pixel_data[chunk_offset..end])
+                .await?;
+        }
+        Ok(())
     }
 }
