@@ -6,7 +6,7 @@ const DEVICE_OPERATIONS = [
   'statFile', 'readFile', 'writeFile',
   'deleteFile', 'deleteDirectory', 'listDirectory', 'setChannelPixels', 'setFixturePixels',
   'setSpanPixels', 'commit', 'commitChannels', 'readBufferInfo', 'readBuffer',
-  'readBufferRange', 'writeBuffer', 'readActiveEffect', 'writeActiveEffect',
+  'readBufferRange', 'writeBuffer', 'readActiveEffect', 'readEffectStatus', 'writeActiveEffect',
   'readEffectCommandLength', 'readEffectCommand', 'writeEffectCommand',
   'readEffectParameterLength', 'readEffectParameters', 'writeEffectParameters',
   'readEffectManifest', 'readActivePlaylist', 'writeActivePlaylist', 'readPlaylist',
@@ -390,6 +390,10 @@ export class BleDevice extends EventTarget {
 
   async readActiveEffect() {
     return (await this.rpc.get_active_effect()) ?? '';
+  }
+
+  async readEffectStatus() {
+    return this.rpc.get_effect_status();
   }
 
   async writeActiveEffect(path) {

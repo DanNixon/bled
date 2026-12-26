@@ -117,6 +117,7 @@ async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
             Err(error) => Response::Error(error),
         },
         Request::GetActiveEffect => Response::ActiveEffect(effect::active_effect_path().await),
+        Request::GetEffectStatus => Response::EffectStatus(effect::effect_status().await),
         Request::SetActiveEffect { path } => match effect::activate_effect(path).await {
             Ok(()) => Response::Ok,
             Err(()) => Response::Error(ApiError::EffectFailure),

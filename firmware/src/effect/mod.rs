@@ -4,9 +4,10 @@ mod active;
 mod instance;
 mod loader;
 
+use active::set_render_delay;
 pub(crate) use active::{
     active_effect_path, effect_command_size, effect_manifest_size, effect_parameter_size,
-    read_effect_command, read_effect_manifest, read_effect_parameters, runtime_task,
+    effect_status, read_effect_command, read_effect_manifest, read_effect_parameters, runtime_task,
     write_effect_command, write_effect_parameters,
 };
 use instance::{EffectError, EffectInstance};
@@ -93,6 +94,7 @@ pub(crate) async fn task(sd: SdCardStorage) -> ! {
         let after_render = Instant::now();
         let elapsed_ms = after_render.duration_since(start).as_millis();
         let delay_ms = frame.draw_time_ms.saturating_sub(elapsed_ms);
+        set_render_delay(delay_ms).await;
 
         info!("Next frame draw in : {}ms", delay_ms);
 

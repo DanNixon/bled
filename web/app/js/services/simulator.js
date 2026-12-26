@@ -525,6 +525,8 @@ export class SimulatedDevice extends EventTarget {
     this._virtualTimeMs = 0;
     this._lastWallTimeMs = null;
     this._nextEffectFrameMs = 0;
+    this._effectFailure = null;
+    this._lastEffectDelayMs = 0;
     this._rafId = null;
     this._createdAtMs = performance.now();
     this.frameCount = 0;
@@ -737,6 +739,7 @@ export class SimulatedDevice extends EventTarget {
   _renderEffectAt(nowMs, forceRender = false) {
     if (!this._effectInstance) return;
 
+    let failureMode = 'NextFrameTime';
     try {
       const nextTime = this._effectInstance.nextFrameTime();
       if (!forceRender && nowMs < nextTime) {
@@ -745,9 +748,11 @@ export class SimulatedDevice extends EventTarget {
       }
 
       const targetMs = Math.max(nowMs, nextTime);
+      failureMode = 'Render';
       const result = this._effectInstance.render(targetMs);
       if (result === 1) {
         // RenderResult::Changed
+        failureMode = 'FrameBuffer';
         const frameSize = this._effectInstance.frameSize();
         if (frameSize !== this.ledBufferSize) {
           throw new Error(
@@ -762,10 +767,13 @@ export class SimulatedDevice extends EventTarget {
         throw new Error('Effect returned RenderResult::Error.');
       }
 
+      failureMode = 'NextFrameTime';
       const upcoming = this._effectInstance.nextFrameTime();
       this._nextEffectFrameMs = Math.max(targetMs + 1, upcoming);
+      this._lastEffectDelayMs = Math.max(0, this._nextEffectFrameMs - nowMs);
       this.dispatchEvent(new CustomEvent('state'));
     } catch (err) {
+      this._effectFailure = failureMode;
       this._log(`Active effect failed: ${err.message}`, 'error');
       this._effectInstance = null;
       this._activeEffectPath = '';
@@ -974,6 +982,14 @@ export class SimulatedDevice extends EventTarget {
     return this._activeEffectPath || '';
   }
 
+  async readEffectStatus() {
+    return {
+      running: Boolean(this._effectInstance),
+      failure: this._effectFailure,
+      last_delay_ms: this._lastEffectDelayMs,
+    };
+  }
+
   async writeActiveEffect(path) {
     this._activePlaylist = null;
     await this._activateEffectDirect(path);
@@ -990,14 +1006,22 @@ export class SimulatedDevice extends EventTarget {
       return;
     }
 
-    const norm = normalizePath(trimmed);
+    this._effectFailure = null;
+    this._lastEffectDelayMs = 0;
+    let norm;
     let instance;
-    if (hasExtension(norm, 'wasm')) {
-      instance = await this._loadEffectWasm(norm);
-    } else if (hasExtension(norm, 'json')) {
-      instance = await this._loadEffectPreset(norm);
-    } else {
-      throw new Error(`Unsupported effect file extension for "${norm}" (expected .wasm or .json).`);
+    try {
+      norm = normalizePath(trimmed);
+      if (hasExtension(norm, 'wasm')) {
+        instance = await this._loadEffectWasm(norm);
+      } else if (hasExtension(norm, 'json')) {
+        instance = await this._loadEffectPreset(norm);
+      } else {
+        throw new Error(`Unsupported effect file extension for "${norm}" (expected .wasm or .json).`);
+      }
+    } catch (error) {
+      this._effectFailure = 'Load';
+      throw error;
     }
 
     this._effectInstance = instance;

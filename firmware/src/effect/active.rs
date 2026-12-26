@@ -2,7 +2,7 @@ use super::{EffectError, EffectInstance, loader};
 use crate::sdcard::SdCardStorage;
 use bled_core::{
     PathString,
-    api::{ApiError, Chunk, MAX_CHUNK_SIZE},
+    api::{ApiError, Chunk, EffectFailure, EffectStatus, MAX_CHUNK_SIZE},
     effect::abi::export::RenderResult,
 };
 use defmt::{debug, info, warn};
@@ -33,6 +33,8 @@ enum RuntimeCommand {
     ParameterStat,
     ParameterRead,
     ParameterWrite(Chunk),
+    Status,
+    SetRenderDelay(u64),
     Render { now_ms: i32 },
 }
 
@@ -43,7 +45,8 @@ enum RuntimeResponse {
     Chunk(Result<Chunk, ()>),
     ManifestStat(Option<usize>),
     ManifestChunk(Result<Chunk, ApiError>),
-    Rendered(Result<RenderedFrame, ()>),
+    EffectStatus(EffectStatus),
+    Rendered(Result<RenderedFrame, EffectFailure>),
 }
 
 static RUNTIME_MUTEX: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
@@ -70,6 +73,20 @@ pub(super) async fn unload_active_effect() -> Option<PathString> {
 pub(super) async fn activate_effect_direct(path: Option<PathString>) -> Result<(), ()> {
     match send_runtime_command(RuntimeCommand::Activate(path)).await {
         RuntimeResponse::Status(result) => result,
+        _ => unreachable!(),
+    }
+}
+
+pub(crate) async fn effect_status() -> EffectStatus {
+    match send_runtime_command(RuntimeCommand::Status).await {
+        RuntimeResponse::EffectStatus(status) => status,
+        _ => unreachable!(),
+    }
+}
+
+pub(super) async fn set_render_delay(delay_ms: u64) {
+    match send_runtime_command(RuntimeCommand::SetRenderDelay(delay_ms)).await {
+        RuntimeResponse::Status(Ok(())) => {}
         _ => unreachable!(),
     }
 }
@@ -140,8 +157,8 @@ pub(crate) async fn write_effect_parameters(data: Chunk) -> Result<(), ()> {
 /// Queries the active effect's next frame draw time, renders the frame for that target time,
 /// and copies changed pixel data into the LED buffer.
 ///
-/// If the active effect fails at any point, it is unloaded and `Err(())` is returned.
-pub(super) async fn render_active_effect(now_ms: i32) -> Result<RenderedFrame, ()> {
+/// If the active effect fails at any point, it is unloaded and the failure mode is returned.
+pub(super) async fn render_active_effect(now_ms: i32) -> Result<RenderedFrame, EffectFailure> {
     match send_runtime_command(RuntimeCommand::Render { now_ms }).await {
         RuntimeResponse::Rendered(result) => result,
         _ => unreachable!(),
@@ -152,10 +169,11 @@ pub(super) async fn render_active_effect(now_ms: i32) -> Result<RenderedFrame, (
 #[embassy_executor::task]
 pub(crate) async fn runtime_task(sd: SdCardStorage) -> ! {
     let mut active_effect: Option<ActiveEffect> = None;
+    let mut status = EffectStatus::default();
 
     loop {
         let command = COMMAND_CHANNEL.receive().await;
-        let response = handle_runtime_command(&sd, &mut active_effect, command).await;
+        let response = handle_runtime_command(&sd, &mut active_effect, &mut status, command).await;
         RESPONSE_CHANNEL.send(response).await;
     }
 }
@@ -163,14 +181,32 @@ pub(crate) async fn runtime_task(sd: SdCardStorage) -> ! {
 async fn handle_runtime_command(
     sd: &SdCardStorage,
     active_effect: &mut Option<ActiveEffect>,
+    status: &mut EffectStatus,
     command: RuntimeCommand,
 ) -> RuntimeResponse {
     match command {
         RuntimeCommand::Unload => {
+            status.set_running(false);
             RuntimeResponse::Path(active_effect.take().map(|effect| effect.module_path))
         }
         RuntimeCommand::Activate(path) => {
-            RuntimeResponse::Status(handle_activate(sd, active_effect, path).await)
+            if path.is_some() {
+                status.clear_failure();
+                status.set_last_delay_ms(0);
+            }
+            status.set_running(false);
+            let result = handle_activate(sd, active_effect, path).await;
+            if let Err(()) = result {
+                status.set_failure(EffectFailure::Load);
+            } else if active_effect.is_some() {
+                status.set_running(true);
+            }
+            RuntimeResponse::Status(result)
+        }
+        RuntimeCommand::Status => RuntimeResponse::EffectStatus(*status),
+        RuntimeCommand::SetRenderDelay(delay_ms) => {
+            status.set_last_delay_ms(delay_ms);
+            RuntimeResponse::Status(Ok(()))
         }
         RuntimeCommand::ActivePath => RuntimeResponse::Path(
             active_effect
@@ -223,7 +259,7 @@ async fn handle_runtime_command(
             }))
         }
         RuntimeCommand::Render { now_ms } => {
-            RuntimeResponse::Rendered(handle_render(active_effect, now_ms).await)
+            RuntimeResponse::Rendered(handle_render(active_effect, status, now_ms).await)
         }
     }
 }
@@ -275,8 +311,9 @@ fn with_active_effect<T>(
 
 async fn handle_render(
     active_effect: &mut Option<ActiveEffect>,
+    status: &mut EffectStatus,
     now_ms: i32,
-) -> Result<RenderedFrame, ()> {
+) -> Result<RenderedFrame, EffectFailure> {
     let Some(effect) = active_effect.as_mut() else {
         return Ok(RenderedFrame {
             draw_time_ms: (now_ms as u64).saturating_add(DEFAULT_FRAME_INTERVAL),
@@ -284,19 +321,26 @@ async fn handle_render(
         });
     };
 
-    let result = render_instance(&mut effect.instance, now_ms).await;
-    if result.is_err() {
-        *active_effect = None;
+    match render_instance(&mut effect.instance, now_ms).await {
+        Ok(frame) => Ok(frame),
+        Err(failure) => {
+            *active_effect = None;
+            status.set_failure(failure);
+            Err(failure)
+        }
     }
-    result
 }
 
-async fn render_instance(instance: &mut EffectInstance, now_ms: i32) -> Result<RenderedFrame, ()> {
+async fn render_instance(
+    instance: &mut EffectInstance,
+    now_ms: i32,
+) -> Result<RenderedFrame, EffectFailure> {
     let next_frame_time = instance.next_frame_time().map_err(|error| {
         warn!(
             "Active effect failed while reading its next frame time: {}",
             defmt::Debug2Format(&error)
         );
+        EffectFailure::NextFrameTime
     })?;
 
     let target_ms = next_frame_time.max(now_ms);
@@ -307,12 +351,15 @@ async fn render_instance(instance: &mut EffectInstance, now_ms: i32) -> Result<R
             "Active effect failed while rendering: {}",
             defmt::Debug2Format(&error)
         );
+        EffectFailure::Render
     })?;
 
     match render_result {
         RenderResult::Changed => {
             debug!("Pixels changed after render, copying frame");
-            copy_frame_to_leds(instance).await?;
+            copy_frame_to_leds(instance)
+                .await
+                .map_err(|_| EffectFailure::FrameBuffer)?;
             Ok(RenderedFrame {
                 draw_time_ms: target_ms as u64,
                 changed: true,
@@ -327,7 +374,7 @@ async fn render_instance(instance: &mut EffectInstance, now_ms: i32) -> Result<R
         }
         RenderResult::Error => {
             warn!("Active effect reported an error while rendering");
-            Err(())
+            Err(EffectFailure::Render)
         }
     }
 }
