@@ -1,4 +1,5 @@
 use crate::ButtonResources;
+use bled_core::config::ButtonId;
 use defmt::{Format, info, unwrap};
 use embassy_executor::Spawner;
 use embassy_futures::select::{Either, select};
@@ -24,7 +25,7 @@ pub(crate) fn button_events_subscriber() -> ButtonEventsSubscriber {
 #[getset(get = "pub")]
 pub(crate) struct ButtonEvent {
     timestamp: Instant,
-    button: Button,
+    button: ButtonId,
     count: PressCount,
     kind: ButtonEventType,
 }
@@ -34,13 +35,6 @@ pub(crate) enum ButtonEventType {
     Pressed,
     Held { duration: Option<Duration> },
     Released { duration: Option<Duration> },
-}
-
-#[derive(Format, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Button {
-    A,
-    B,
-    C,
 }
 
 #[derive(Default, Format, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +56,7 @@ impl PressCount {
 /// Returns `false` immediately if the button was not held at boot or released before `duration`.
 pub(crate) async fn is_held_at_boot(
     subscriber: &mut ButtonEventsSubscriber,
-    button: Button,
+    button: ButtonId,
     duration: Duration,
 ) -> bool {
     let min_duration = duration
@@ -96,13 +90,13 @@ pub(crate) fn init(r: ButtonResources, spawner: Spawner) {
     let btn_b = Input::new(r.b, Pull::Up);
     let btn_c = Input::new(r.c, Pull::Up);
 
-    spawner.spawn(unwrap!(button_task(btn_a, Button::A)));
-    spawner.spawn(unwrap!(button_task(btn_b, Button::B)));
-    spawner.spawn(unwrap!(button_task(btn_c, Button::C)));
+    spawner.spawn(unwrap!(button_task(btn_a, ButtonId::A)));
+    spawner.spawn(unwrap!(button_task(btn_b, ButtonId::B)));
+    spawner.spawn(unwrap!(button_task(btn_c, ButtonId::C)));
 }
 
 #[embassy_executor::task(pool_size = 3)]
-async fn button_task(mut pin: Input<'static>, button: Button) -> ! {
+async fn button_task(mut pin: Input<'static>, button: ButtonId) -> ! {
     let publisher = BUTTON_EVENTS.publisher().unwrap();
 
     let mut press_count = PressCount::default();
