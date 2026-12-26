@@ -1,0 +1,9 @@
+[build]
+target = "index.html"
+dist = "dist"
+# Relative so the site keeps working when served from a subpath, e.g.
+# GitHub Pages project sites such as https://dannixon.github.io/bled/.
+public_url = "./"
+
+[serve]
+port = 8080

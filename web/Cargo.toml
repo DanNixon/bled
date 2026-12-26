@@ -1,0 +1,18 @@
+[package]
+name = "bled-web"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lints.rust]
+unused_crate_dependencies = "deny"
+
+[[bin]]
+name = "bled-web"
+path = "src/main.rs"
+
+[dependencies]
+console_error_panic_hook = "0.1"
+console_log = "1"
+leptos = { version = "0.8", features = ["csr"] }
+log = "0.4"

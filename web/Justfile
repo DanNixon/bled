@@ -1,0 +1,20 @@
+default: check
+
+build:
+    trunk build --release
+
+test:
+    cargo test
+
+fmt:
+    cargo fmt
+
+clippy:
+    cargo clippy --target wasm32-unknown-unknown -- -D warnings
+
+check: clippy test
+    cargo fmt --check
+    cargo deny check
+
+serve:
+    trunk serve
