@@ -8,6 +8,14 @@
 use bled_core::config::Fixtures;
 use std::ops::Range;
 
+/// Decodes a `Fixtures` configuration from either Postcard (as returned by the device's
+/// fixtures RPC) or JSON (as stored in `/fixtures.json` on the SD card).
+pub fn decode_fixtures(data: &[u8]) -> Result<Fixtures, String> {
+    bled_core::io::decode_postcard(data)
+        .or_else(|_| bled_core::io::decode_json(data))
+        .map_err(|error| format!("failed to decode fixtures: {error}"))
+}
+
 /// Number of physical LED output channels.
 ///
 /// Fixed across all current BLED boards; must match `firmware::leds::CHANNEL_COUNT`.
@@ -204,6 +212,37 @@ mod tests {
             config.fixture_pixel_byte_ranges(0, 2, 2),
             vec![2 * 3..4 * 3]
         );
+    }
+
+    #[test]
+    fn decode_fixtures_accepts_json() {
+        let fixtures = decode_fixtures(
+            br#"[{"name":"a","layout":{"linear_array":{}},"spans":[
+                {"name":"s","channel":0,"start":0,"length":4}
+            ]}]"#,
+        )
+        .unwrap();
+        assert_eq!(fixtures.as_slice()[0].name().as_str(), "a");
+    }
+
+    #[test]
+    fn decode_fixtures_accepts_postcard() {
+        let original: Fixtures = bled_core::io::decode_json(
+            br#"[{"name":"a","layout":{"linear_array":{}},"spans":[
+                {"name":"s","channel":0,"start":0,"length":4}
+            ]}]"#,
+        )
+        .unwrap();
+        let mut buffer = [0u8; 512];
+        let len = bled_core::io::encode_postcard(&original, &mut buffer).unwrap();
+
+        let decoded = decode_fixtures(&buffer[..len]).unwrap();
+        assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn decode_fixtures_rejects_garbage() {
+        assert!(decode_fixtures(b"not fixtures").is_err());
     }
 
     #[test]
