@@ -9,7 +9,8 @@ use super::{
         serial::{SerialConnection, SerialFrameSink},
     },
 };
-use bled_core::api::DeviceInfo;
+use bled_core::api::{DeviceInfo, DirEntry, DirEntryType};
+use std::{future::Future, pin::Pin};
 
 /// Erases which transport a device is connected over, so [`DeviceRpc`] can be used
 /// uniformly regardless of how the device was connected.
@@ -155,5 +156,64 @@ impl Device {
         .map_err(|error| error.to_string())?;
 
         decode_fixtures(&bytes).map(DeviceConfig::new)
+    }
+
+    /// Reads a whole file from the device's SD card.
+    pub async fn read_file(&mut self, path: &str) -> Result<Vec<u8>, RpcError> {
+        let size = self.rpc.file_stat(path).await?;
+        let rpc = &mut self.rpc;
+        read_in_chunks(size, async move |offset, length| {
+            rpc.file_read(path, offset, length).await
+        })
+        .await
+    }
+
+    /// Writes a whole file to the device's SD card, creating or overwriting it.
+    pub async fn write_file(&mut self, path: &str, data: &[u8]) -> Result<(), RpcError> {
+        let size = u32::try_from(data.len())
+            .map_err(|_| RpcError::InvalidArgument("file is too large for the device API"))?;
+        self.rpc.file_create(path, size).await?;
+
+        for offset in (0..data.len()).step_by(bled_core::api::MAX_CHUNK_SIZE) {
+            let end = (offset + bled_core::api::MAX_CHUNK_SIZE).min(data.len());
+            self.rpc
+                .file_write(path, offset as u32, &data[offset..end])
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn delete_file(&mut self, path: &str) -> Result<(), RpcError> {
+        self.rpc.file_delete(path).await
+    }
+
+    /// Lists the entries of a directory on the device's SD card.
+    pub async fn list_directory(&mut self, path: &str) -> Result<Vec<DirEntry>, RpcError> {
+        let mut entries = Vec::new();
+        let mut index = 0u32;
+        while let Some(entry) = self.rpc.read_dir_entry(path, index).await? {
+            entries.push(entry);
+            index += 1;
+        }
+        Ok(entries)
+    }
+
+    /// Recursively deletes a directory and everything in it.
+    pub fn delete_directory<'a>(
+        &'a mut self,
+        path: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<(), RpcError>> + 'a>> {
+        Box::pin(async move {
+            let entries = self.list_directory(path).await?;
+            let dir = path.trim_end_matches('/');
+            for entry in entries {
+                let child_path = format!("{dir}/{}", entry.name().as_str().trim_start_matches('/'));
+                match entry.kind() {
+                    DirEntryType::Directory => self.delete_directory(&child_path).await?,
+                    DirEntryType::File { .. } => self.rpc.file_delete(&child_path).await?,
+                }
+            }
+            self.rpc.file_delete(path).await
+        })
     }
 }
