@@ -9,7 +9,11 @@ use super::{
         serial::{SerialConnection, SerialFrameSink},
     },
 };
-use bled_core::api::{DeviceInfo, DirEntry, DirEntryType};
+use bled_core::{
+    PathString,
+    api::{ActivePlaylistInfo, DeviceInfo, DirEntry, DirEntryType, EffectStatus},
+    effect::{EffectManifest, EffectPlaylist},
+};
 use std::{future::Future, pin::Pin};
 
 /// Erases which transport a device is connected over, so [`DeviceRpc`] can be used
@@ -215,5 +219,85 @@ impl Device {
             }
             self.rpc.file_delete(path).await
         })
+    }
+
+    pub async fn get_active_effect(&mut self) -> Result<Option<PathString>, RpcError> {
+        self.rpc.get_active_effect().await
+    }
+
+    /// Loads an effect or preset, or unloads the active effect if `path` is `None`.
+    pub async fn set_active_effect(&mut self, path: Option<&str>) -> Result<(), RpcError> {
+        self.rpc.set_active_effect(path).await
+    }
+
+    pub async fn get_effect_status(&mut self) -> Result<EffectStatus, RpcError> {
+        self.rpc.get_effect_status().await
+    }
+
+    pub async fn read_effect_manifest(&mut self) -> Result<EffectManifest, String> {
+        let size = self
+            .rpc
+            .effect_manifest_stat()
+            .await
+            .map_err(|error| error.to_string())?;
+        let rpc = &mut self.rpc;
+        let bytes = read_in_chunks(size, async move |offset, length| {
+            rpc.effect_manifest_read(offset, length).await
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+
+        bled_core::io::decode_postcard(&bytes)
+            .map_err(|error| format!("failed to decode effect manifest: {error}"))
+    }
+
+    pub async fn effect_command_len(&mut self) -> Result<u64, RpcError> {
+        self.rpc.effect_command_stat().await
+    }
+
+    pub async fn read_effect_command(&mut self) -> Result<Vec<u8>, RpcError> {
+        self.rpc.effect_command_read().await
+    }
+
+    pub async fn write_effect_command(&mut self, data: &[u8]) -> Result<(), RpcError> {
+        self.rpc.effect_command_write(data).await
+    }
+
+    pub async fn effect_parameter_len(&mut self) -> Result<u64, RpcError> {
+        self.rpc.effect_parameter_stat().await
+    }
+
+    pub async fn read_effect_parameters(&mut self) -> Result<Vec<u8>, RpcError> {
+        self.rpc.effect_parameter_read().await
+    }
+
+    pub async fn write_effect_parameters(&mut self, data: &[u8]) -> Result<(), RpcError> {
+        self.rpc.effect_parameter_write(data).await
+    }
+
+    pub async fn get_active_playlist(&mut self) -> Result<Option<ActivePlaylistInfo>, RpcError> {
+        self.rpc.get_active_playlist().await
+    }
+
+    /// Loads a playlist, or unloads the active playlist if `path` is `None`.
+    pub async fn set_active_playlist(&mut self, path: Option<&str>) -> Result<(), RpcError> {
+        self.rpc.set_active_playlist(path).await
+    }
+
+    pub async fn read_playlist(&mut self) -> Result<EffectPlaylist, String> {
+        let size = self
+            .rpc
+            .playlist_stat()
+            .await
+            .map_err(|error| error.to_string())?;
+        let rpc = &mut self.rpc;
+        let bytes = read_in_chunks(size, async move |offset, length| {
+            rpc.playlist_read(offset, length).await
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+
+        bled_core::io::decode_postcard(&bytes)
+            .map_err(|error| format!("failed to decode playlist: {error}"))
     }
 }
