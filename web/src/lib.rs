@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod device;
+pub mod format;
 
 /// Mounts the application to `<body>`. Called once from `main()`.
 pub fn run() {
