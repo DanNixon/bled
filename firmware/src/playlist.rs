@@ -3,7 +3,10 @@
 
 use crate::sdcard::SdCardStorage;
 use bled_core::{
-    PathString, api::ActivePlaylistInfo, effect::EffectPlaylist, util::resolve_relative_path,
+    PathString,
+    api::ActivePlaylistInfo,
+    effect::{EffectPlaylist, NextPlaylistEntryAction},
+    util::resolve_relative_path,
 };
 use core::future::pending;
 use defmt::{debug, info, warn};
@@ -17,6 +20,7 @@ use embassy_time::{Instant, Timer};
 enum ControlRequest {
     Activate(Option<PathString>),
     Unload,
+    Shift(i8),
 }
 
 static CONTROL_MUTEX: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
@@ -38,6 +42,14 @@ pub(crate) async fn activate_playlist(path: Option<PathString>) -> Result<(), ()
 /// Unloads the active playlist without unloading the active effect.
 pub(crate) async fn unload_playlist() {
     let _ = send_control_request(ControlRequest::Unload).await;
+}
+
+/// Moves the active playlist entry by `offset` relative to the current entry,
+/// independent of each entry's own `after` action.
+///
+/// Does nothing if no playlist is active or no entry is currently loaded.
+pub(crate) async fn shift_active_entry(offset: i8) {
+    let _ = send_control_request(ControlRequest::Shift(offset)).await;
 }
 
 /// Notifies the playlist task that the currently active effect failed.
@@ -89,6 +101,18 @@ impl ActivePlaylist {
         entry
             .after()
             .resolve_index(current_index, self.playlist.len(), &mut rng)
+    }
+
+    /// Resolves the index `offset` entries away from the current position, independent of
+    /// the current entry's own `after` action.
+    fn shifted_index(&self, offset: i8) -> Option<usize> {
+        let current_index = self.position?;
+        let mut rng = RoscRng;
+        NextPlaylistEntryAction::Shift(offset).resolve_index(
+            current_index,
+            self.playlist.len(),
+            &mut rng,
+        )
     }
 
     /// Removes the entry at `index` and resolves the next entry index.
@@ -262,12 +286,30 @@ async fn playlist_remaining_ms(now: Instant) -> Option<u64> {
         .and_then(|active| active.remaining_ms(now))
 }
 
+/// Shifts the active playlist entry by `offset`, loading the resolved entry if there is one.
+async fn shift_active_entry_direct(offset: i8) {
+    let next_index = {
+        let guard = ACTIVE_PLAYLIST.lock().await;
+        guard
+            .as_ref()
+            .and_then(|active| active.shifted_index(offset))
+    };
+
+    if let Some(next_index) = next_index {
+        load_playlist_entry_at(next_index).await;
+    }
+}
+
 async fn handle_control_request(sd: &SdCardStorage, request: ControlRequest) {
     let result = match request {
         ControlRequest::Activate(path) => activate_playlist_direct(sd, path).await,
         ControlRequest::Unload => {
             *ACTIVE_PLAYLIST.lock().await = None;
             EFFECT_FAILED.reset();
+            Ok(())
+        }
+        ControlRequest::Shift(offset) => {
+            shift_active_entry_direct(offset).await;
             Ok(())
         }
     };
