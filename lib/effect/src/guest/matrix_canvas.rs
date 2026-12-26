@@ -1,6 +1,6 @@
 use bled_core::{
     RGB8,
-    config::{Fixtures, Matrix2d, Point, Size},
+    config::{Fixtures, MAX_SPAN_PER_FIXTURE_COUNT, Matrix2d, Point, Size},
 };
 use core::convert::Infallible;
 use embedded_graphics::{
@@ -12,9 +12,13 @@ use embedded_graphics::{
 
 /// An [`embedded_graphics::draw_target::DrawTarget`] that renders onto a [`Matrix2d`] fixture in an effect frame buffer.
 pub struct MatrixCanvas<'a> {
-    fixture_idx: usize,
     matrix: Matrix2d,
-    fixtures: &'a Fixtures,
+    /// `(span_length, global_start)` for each of the target fixture's spans,
+    /// in span order. Precomputed once in [`Self::new`] so that [`Self::set_pixel`]
+    /// does not need to re-walk every fixture and span on the device for
+    /// every pixel drawn.
+    pixel_map: [(usize, usize); MAX_SPAN_PER_FIXTURE_COUNT],
+    pixel_map_len: usize,
     pixels: &'a mut [RGB8],
 }
 
@@ -23,13 +27,29 @@ impl<'a> MatrixCanvas<'a> {
     pub fn new(
         fixture_idx: usize,
         matrix: Matrix2d,
-        fixtures: &'a Fixtures,
+        fixtures: &Fixtures,
         pixels: &'a mut [RGB8],
     ) -> Self {
+        let mut pixel_map = [(0usize, 0usize); MAX_SPAN_PER_FIXTURE_COUNT];
+        let mut pixel_map_len = 0;
+
+        if let Some(fixture) = fixtures.as_slice().get(fixture_idx) {
+            for span in fixture.spans() {
+                let (Some(slot), Some(range)) = (
+                    pixel_map.get_mut(pixel_map_len),
+                    fixtures.span_pixel_range::<4>(span),
+                ) else {
+                    break;
+                };
+                *slot = (*span.length() as usize, range.start as usize);
+                pixel_map_len += 1;
+            }
+        }
+
         Self {
-            fixture_idx,
             matrix,
-            fixtures,
+            pixel_map,
+            pixel_map_len,
             pixels,
         }
     }
@@ -39,15 +59,24 @@ impl<'a> MatrixCanvas<'a> {
         let Some(local_idx) = self.matrix.pixel_index(point) else {
             return;
         };
-        let Some(global_idx) = self
-            .fixtures
-            .fixture_pixel_index::<4>(self.fixture_idx, local_idx)
-        else {
+        let Some(global_idx) = self.global_pixel_index(local_idx) else {
             return;
         };
         if let Some(slot) = self.pixels.get_mut(global_idx) {
             *slot = RGB8::new(color.r(), color.g(), color.b());
         }
+    }
+
+    /// Resolves a pixel index local to the fixture into the frame's global pixel buffer index.
+    fn global_pixel_index(&self, local_idx: usize) -> Option<usize> {
+        let mut remaining = local_idx;
+        for &(len, global_start) in &self.pixel_map[..self.pixel_map_len] {
+            if remaining < len {
+                return Some(global_start + remaining);
+            }
+            remaining -= len;
+        }
+        None
     }
 }
 
