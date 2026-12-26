@@ -99,6 +99,10 @@ struct MatrixText {
     has_rendered: bool,
     scroll_pos: u32,
     last_timestamp_ms: Option<u32>,
+    /// Cached pixel width of the rendered text, valid whenever `has_rendered`
+    /// is `true` and the font/text parameters match `last_parameters`.
+    /// Avoids re-measuring the text with the font engine on every render.
+    cached_text_width: u32,
 }
 
 impl Effect for MatrixText {
@@ -125,6 +129,7 @@ impl Effect for MatrixText {
             has_rendered: false,
             scroll_pos: 0,
             last_timestamp_ms: None,
+            cached_text_width: 0,
         })
     }
 
@@ -204,13 +209,20 @@ impl MatrixText {
         let text_colour = Rgb888::new(text_rgb.r, text_rgb.g, text_rgb.b);
         let bg_colour = Rgb888::new(bg_rgb.r, bg_rgb.g, bg_rgb.b);
 
-        let text_width = if text.is_empty() {
-            0
+        let needs_metrics_refresh = !self.has_rendered || font_or_text_changed;
+        let text_width = if needs_metrics_refresh {
+            let width = if text.is_empty() {
+                0
+            } else {
+                font.get_rendered_dimensions(text.as_str(), Point::zero(), VerticalPosition::Top)
+                    .ok()
+                    .and_then(|dims| dims.bounding_box)
+                    .map_or(0, |bbox| bbox.size.width)
+            };
+            self.cached_text_width = width;
+            width
         } else {
-            font.get_rendered_dimensions(text.as_str(), Point::zero(), VerticalPosition::Top)
-                .ok()
-                .and_then(|dims| dims.bounding_box)
-                .map_or(0, |bbox| bbox.size.width)
+            self.cached_text_width
         };
 
         self.last_timestamp_ms = Some(timestamp_ms);
