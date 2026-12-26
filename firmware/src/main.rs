@@ -23,6 +23,7 @@ mod wireless;
 use crate::boards::*;
 use crate::sdcard::{SdBlockDevice, SdCardStorage};
 use bled_core::api::{BootReason, DeviceInfo};
+use bled_core::config::ButtonId;
 use defmt::{error, info, unwrap};
 use defmt_rtt as _;
 use embassy_executor::Spawner;
@@ -76,13 +77,7 @@ async fn main(spawner: Spawner) {
 
     let mut sd = SdBlockDevice::new(r.sdcard);
 
-    if buttons::is_held_at_boot(
-        &mut button_events,
-        buttons::Button::A,
-        Duration::from_secs(1),
-    )
-    .await
-    {
+    if buttons::is_held_at_boot(&mut button_events, ButtonId::A, Duration::from_secs(1)).await {
         // Status LED on while formatting
         status_led.set(true).await;
 
@@ -97,13 +92,7 @@ async fn main(spawner: Spawner) {
     let mut usb_builder = usb::init(p.USB);
 
     // Present SD card as USB MSC if button B is held at boot, otherwise run normally
-    if buttons::is_held_at_boot(
-        &mut button_events,
-        buttons::Button::B,
-        Duration::from_millis(100),
-    )
-    .await
-    {
+    if buttons::is_held_at_boot(&mut button_events, ButtonId::B, Duration::from_millis(100)).await {
         // Status LED on when in MSC mode
         status_led.set(true).await;
 

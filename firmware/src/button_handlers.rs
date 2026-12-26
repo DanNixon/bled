@@ -1,18 +1,10 @@
 //! Dispatches the actions configured in `/buttons.json` in response to button events.
 
-use crate::buttons::{Button, ButtonEventType, ButtonEventsSubscriber};
+use crate::buttons::{ButtonEventType, ButtonEventsSubscriber};
 use bled_core::config::{
-    ButtonAction, ButtonHandler, ButtonHandlers, ButtonId, ButtonTrigger, MAX_BUTTON_HANDLER_COUNT,
+    ButtonAction, ButtonHandler, ButtonHandlers, ButtonTrigger, MAX_BUTTON_HANDLER_COUNT,
 };
 use defmt::debug;
-
-fn button_id(button: Button) -> ButtonId {
-    match button {
-        Button::A => ButtonId::A,
-        Button::B => ButtonId::B,
-        Button::C => ButtonId::C,
-    }
-}
 
 /// Runs a handler's actions in order, best-effort (a failed action does not prevent the next one from running).
 async fn run_handler(handler: &ButtonHandler) {
@@ -44,7 +36,7 @@ pub(crate) async fn task(handlers: ButtonHandlers, mut events: ButtonEventsSubsc
 
     loop {
         let event = events.next_message_pure().await;
-        let button = button_id(*event.button());
+        let button = *event.button();
 
         match event.kind() {
             ButtonEventType::Pressed => {
