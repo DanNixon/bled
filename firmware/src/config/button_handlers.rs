@@ -29,7 +29,7 @@ impl ConfigFile<MAX_BUTTON_HANDLERS_JSON_SIZE> for ButtonHandlers {
             [ButtonHandler::new(
                 ButtonId::A,
                 ButtonTrigger::Pressed,
-                [ButtonAction::ShiftEffect(1)].into_iter().collect(),
+                [ButtonAction::PlaylistJump(1)].into_iter().collect(),
             )]
             .into_iter()
             .collect(),

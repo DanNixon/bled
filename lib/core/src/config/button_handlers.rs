@@ -43,9 +43,9 @@ pub enum ButtonTrigger {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[serde(rename_all = "snake_case")]
 pub enum ButtonAction {
-    /// Move the active playlist this many entries relative to the current one
+    /// Jump this many entries in the active playlist relative to the current one
     /// (negative values move backwards, positive values move forwards).
-    ShiftEffect(i8),
+    PlaylistJump(i8),
 
     /// Unload the active playlist, leaving any active effect running.
     UnloadPlaylist,
@@ -154,7 +154,7 @@ mod tests {
         let handlers: Vec<ButtonHandler, MAX_BUTTON_HANDLER_COUNT> = (0..MAX_BUTTON_HANDLER_COUNT)
             .map(|i| {
                 let actions: Vec<ButtonAction, MAX_ACTIONS_PER_HANDLER> = [
-                    ButtonAction::ShiftEffect(i8::MIN),
+                    ButtonAction::PlaylistJump(i8::MIN),
                     ButtonAction::UnloadPlaylist,
                     ButtonAction::UnloadEffect,
                     ButtonAction::ClearOutput,
@@ -198,7 +198,7 @@ mod tests {
     fn example_handlers_decode_as_expected() {
         let handlers: ButtonHandlers = crate::io::decode_json(
             br#"[
-                { "button": "a", "trigger": "pressed", "actions": [{"shift_effect": -1}] },
+                { "button": "a", "trigger": "pressed", "actions": [{"playlist_jump": -1}] },
                 { "button": "b", "trigger": {"held": 3000}, "actions": ["reboot"] },
                 { "button": "c", "trigger": {"released": 5000}, "actions": ["clear_output", "unload_playlist"] }
             ]"#,
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(*handlers[0].trigger(), ButtonTrigger::Pressed);
         assert_eq!(
             handlers[0].actions().as_slice(),
-            &[ButtonAction::ShiftEffect(-1)]
+            &[ButtonAction::PlaylistJump(-1)]
         );
 
         assert_eq!(*handlers[1].button(), ButtonId::B);
