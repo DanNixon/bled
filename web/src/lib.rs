@@ -3,6 +3,7 @@
 //! Built with Leptos (client-side rendering) and Trunk.
 
 pub mod app;
+pub mod device;
 
 /// Mounts the application to `<body>`. Called once from `main()`.
 pub fn run() {

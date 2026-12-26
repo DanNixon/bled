@@ -24,3 +24,8 @@ allow = [
 
 [bans]
 multiple-versions = "allow"
+
+[sources]
+allow-git = [
+  "https://github.com/DanNixon/embedded-graphics?rev=5062fdbc647958642c4c5b652509fc6f8299bfae",
+]

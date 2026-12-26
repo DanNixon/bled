@@ -15,6 +15,7 @@ name = "bled-web"
 path = "src/main.rs"
 
 [dependencies]
+bled-core = { path = "../lib/core", features = ["alloc"] }
 console_error_panic_hook = "0.1"
 console_log = "1"
 leptos = { version = "0.8", features = ["csr"] }
