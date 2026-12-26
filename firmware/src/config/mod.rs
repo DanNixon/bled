@@ -1,11 +1,13 @@
 #[cfg(feature = "_wireless")]
 mod ble_passkey;
+mod button_handlers;
 mod device_name;
 mod fixtures;
 mod playlist;
 
 #[cfg(feature = "_wireless")]
 pub(crate) use ble_passkey::load_ble_passkey;
+pub(crate) use button_handlers::load_button_handlers;
 pub(crate) use device_name::device_name;
 pub(crate) use fixtures::{reload_fixtures, with_fixtures};
 pub(crate) use playlist::{DEFAULT_PLAYLIST_PATH, load_default_playlist, load_playlist_from_path};
