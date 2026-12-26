@@ -1,5 +1,7 @@
 .direnv
 target/
 effects/dist/
-web/app/pkg/
-web/app/effects/
+web-legacy/app/pkg/
+web-legacy/app/effects/
+web/dist/
+web/effects/
