@@ -186,7 +186,7 @@ Each handler has a `button`, a `trigger`, and `actions`: a list of 1 to 4 action
 
 Each action is one of:
 
-- `{ "shift_effect": <n> }`: moves the active playlist `<n>` entries relative to the current one (negative values move backwards), independent of each entry's own `after` action. Does nothing if no playlist is active.
+- `{ "playlist_jump": <n> }`: moves the active playlist `<n>` entries relative to the current one (negative values move backwards), independent of each entry's own `after` action. Does nothing if no playlist is active.
 - `"unload_playlist"`: unloads the active playlist, leaving the currently active effect running.
 - `"unload_effect"`: unloads the active effect (and any active playlist).
 - `"clear_output"`: clears the LED output.
@@ -195,7 +195,7 @@ Each action is one of:
 
 ```json
 [
-  { "button": "a", "trigger": "pressed", "actions": [{ "shift_effect": 1 }] },
+  { "button": "a", "trigger": "pressed", "actions": [{ "playlist_jump": 1 }] },
   { "button": "b", "trigger": { "held": 3000 }, "actions": ["reboot"] },
   {
     "button": "c",

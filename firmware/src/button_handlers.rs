@@ -16,7 +16,7 @@ async fn run_handler(handler: &ButtonHandler) {
 
 async fn run_action(action: &ButtonAction) {
     match action {
-        ButtonAction::ShiftEffect(offset) => crate::playlist::shift_active_entry(*offset).await,
+        ButtonAction::PlaylistJump(offset) => crate::playlist::shift_active_entry(*offset).await,
         ButtonAction::UnloadPlaylist => crate::playlist::unload_playlist().await,
         ButtonAction::UnloadEffect => {
             let _ = crate::effect::activate_effect(None).await;
