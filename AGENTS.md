@@ -32,7 +32,8 @@ Per component:
 | `lib/core` | `clippy` + `test` + `fmt --check` | (library) | `just test` runs `cargo test -F alloc` |
 | `lib/effect` | `clippy` + `test` + `fmt --check` | (library) | effect SDK |
 | `firmware` | `clippy` (all 4 boards) + `fmt --check` | per-board | no tests (`test = false`) |
-| `web-legacy` | `clippy` + `test` + `fmt --check` | `wasm-pack build --target web --out-dir app/pkg` | `just serve` serves `app/` on :8080; being replaced by a Leptos rewrite in `web/`, see below |
+| `web` | `clippy` (wasm) + `test` (host) + `fmt --check` + `cargo deny check` | `trunk build --release` | `just serve` runs `trunk serve`; Leptos CSR rewrite, in progress, see below |
+| `web-legacy` | `clippy` + `test` + `fmt --check` | `wasm-pack build --target web --out-dir app/pkg` | `just serve` serves `app/` on :8080; being replaced by `web/`, see below |
 | `effects` | all effects `check` | all effects `build` | `just -f effects/Justfile dist` assembles `effects/dist` and `web-legacy/app/effects` |
 | `effects/*` | `clippy` (wasm) + `test` + `fmt --check` | `cargo build --release --target wasm32-unknown-unknown` then `wasm-opt -Oz` | via `effects/effect.just` |
 | `pcb/*` | n/a | `fab`, `step`, `stl`, `case` | kikit / kicad-cli / openscad |

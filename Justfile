@@ -8,11 +8,13 @@ check: check-nix-fmt check-typos
     @just run-sub firmware check
     @just run-sub effects check
     @just run-sub web-legacy check
+    @just run-sub web check
 
 build:
     @just run-sub firmware build
     @just run-sub effects dist
     @just run-sub web-legacy build
+    @just run-sub web build
 
 check-nix-fmt:
     alejandra -q -c .
