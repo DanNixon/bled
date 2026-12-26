@@ -7,6 +7,9 @@ license = "MIT"
 [lints.rust]
 unused_crate_dependencies = "deny"
 
+[lib]
+name = "bled_web"
+
 [[bin]]
 name = "bled-web"
 path = "src/main.rs"
