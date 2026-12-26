@@ -1,5 +1,4 @@
 //! WebAssembly backed lighting effects.
-#![cfg_attr(not(feature = "_wireless"), allow(unused_imports))]
 
 mod active;
 mod instance;
