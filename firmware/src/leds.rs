@@ -48,6 +48,15 @@ pub(crate) async fn reconfigure(fixtures: &Fixtures) {
     *BRIGHTNESS_LIMITS.lock().await = brightness_limits;
 }
 
+/// Clears the LED pixel buffer and renders the (now blank) output.
+pub(crate) async fn clear() {
+    {
+        let mut data = CHANNEL_DATA.lock().await;
+        data.inner_mut().fill(0);
+    }
+    draw().await;
+}
+
 /// Renders the selected channels and returns after the physical write completes.
 pub(crate) async fn draw() {
     debug!("Draw requested");
