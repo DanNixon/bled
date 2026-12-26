@@ -1,0 +1,4 @@
+[build]
+# Web Bluetooth and Web Serial are both still unstable web-sys APIs.
+# https://rustwasm.github.io/wasm-bindgen/web-sys/unstable-apis.html
+rustflags = ["--cfg=web_sys_unstable_apis"]

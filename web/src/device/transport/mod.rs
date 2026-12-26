@@ -2,4 +2,5 @@
 
 pub mod frame;
 pub mod rpc;
+pub mod serial;
 mod sleep;
