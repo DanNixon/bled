@@ -55,6 +55,6 @@ dist: build
             done; \
         fi; \
     done
-    @rm -rf ../web/app/effects
-    @cp -r dist ../web/app/effects
-    @python3 -c "import json, os; dst = '../web/app/effects'; files = [os.path.relpath(os.path.join(root, f), dst).replace(os.sep, '/') for root, _, names in os.walk(dst) for f in names]; json.dump(sorted(files), open(os.path.join(dst, 'manifest.json'), 'w'))"
+    @rm -rf ../web-legacy/app/effects
+    @cp -r dist ../web-legacy/app/effects
+    @python3 -c "import json, os; dst = '../web-legacy/app/effects'; files = [os.path.relpath(os.path.join(root, f), dst).replace(os.sep, '/') for root, _, names in os.walk(dst) for f in names]; json.dump(sorted(files), open(os.path.join(dst, 'manifest.json'), 'w'))"

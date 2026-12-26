@@ -32,15 +32,19 @@ Per component:
 | `lib/core` | `clippy` + `test` + `fmt --check` | (library) | `just test` runs `cargo test -F alloc` |
 | `lib/effect` | `clippy` + `test` + `fmt --check` | (library) | effect SDK |
 | `firmware` | `clippy` (all 4 boards) + `fmt --check` | per-board | no tests (`test = false`) |
-| `web` | `clippy` + `test` + `fmt --check` | `wasm-pack build --target web --out-dir app/pkg` | `just serve` serves `app/` on :8080 |
-| `effects` | all effects `check` | all effects `build` | `just -f effects/Justfile dist` assembles `effects/dist` and `web/app/effects` |
+| `web-legacy` | `clippy` + `test` + `fmt --check` | `wasm-pack build --target web --out-dir app/pkg` | `just serve` serves `app/` on :8080; being replaced by a Leptos rewrite in `web/`, see below |
+| `effects` | all effects `check` | all effects `build` | `just -f effects/Justfile dist` assembles `effects/dist` and `web-legacy/app/effects` |
 | `effects/*` | `clippy` (wasm) + `test` + `fmt --check` | `cargo build --release --target wasm32-unknown-unknown` then `wasm-opt -Oz` | via `effects/effect.just` |
 | `pcb/*` | n/a | `fab`, `step`, `stl`, `case` | kikit / kicad-cli / openscad |
 
 Run a subproject recipe directly with `nix develop -c just -f <dir>/Justfile <recipe>`.
 
-`just -f effects/Justfile dist` builds every effect, copies WASM + presets + assets into `effects/dist` and `web/app/effects`, and writes `web/app/effects/manifest.json`.
+`just -f effects/Justfile dist` builds every effect, copies WASM + presets + assets into `effects/dist` and `web-legacy/app/effects`, and writes `web-legacy/app/effects/manifest.json`.
 That manifest exists because static hosts (GitHub Pages) do not expose directory listings; the web simulator fetches it to discover bundled effects.
+
+> **In-progress migration:** the web UI is being rewritten from scratch in Leptos (client-side rendering, built with Trunk) directly in `web/`.
+> Until it reaches feature parity, the working vanilla-JS UI and its `bled-wasm` wasm-bindgen crate live in `web-legacy/` and remain wired into `just check`/`just build`/CI.
+> `web-legacy/` is deleted, and `web/` takes over in the table above, once the rewrite has parity.
 
 ## Repository layout
 
@@ -49,7 +53,8 @@ That manifest exists because static hosts (GitHub Pages) do not expose directory
 - `lib/effect/` - `bled-effect`, the SDK for authoring effects in Rust.
   Provides the guest `Effect` trait, `Frame`/`Context`, the runtime, `wasm_effect!`, and a `presets` module (behind the `std` feature) for emitting preset JSON at build time.
 - `firmware/` - the `no_std` embassy async firmware for RP2350.
-- `web/` - `bled-wasm`, a wasm-bindgen crate exposing the RPC client and helpers, plus the static UI under `web/app/` (vanilla JS Web Components, no framework).
+- `web/` - the Leptos (client-side rendering) web UI, in progress; built with Trunk.
+- `web-legacy/` - the previous `bled-wasm` wasm-bindgen crate and vanilla JS Web Components UI, kept until `web/` reaches feature parity.
 - `effects/` - example effect crates compiled to WASM.
 - `pcb/` - KiCad projects, shared libraries (`lib/`) and CAD files.
 - `docs/` - user-facing documentation.
