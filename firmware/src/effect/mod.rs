@@ -15,7 +15,7 @@ use instance::{EffectError, EffectInstance};
 use crate::sdcard::SdCardStorage;
 use active::{activate_effect_direct, render_active_effect, unload_active_effect};
 use bled_core::PathString;
-use defmt::{info, warn};
+use defmt::{debug, warn};
 use embassy_futures::select::{Either, select};
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex, signal::Signal,
@@ -96,7 +96,7 @@ pub(crate) async fn task(sd: SdCardStorage) -> ! {
         let delay_ms = frame.draw_time_ms.saturating_sub(elapsed_ms);
         set_render_delay(delay_ms).await;
 
-        info!("Next frame draw in : {}ms", delay_ms);
+        debug!("Next frame draw in : {}ms", delay_ms);
 
         match select(CONTROL_REQUEST.receive(), Timer::after_millis(delay_ms)).await {
             Either::First(request) => {
