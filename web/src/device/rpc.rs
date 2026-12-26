@@ -383,6 +383,32 @@ impl<S: FrameSink> DeviceRpc<S> {
     }
 }
 
+/// Reads `size` bytes by repeatedly calling `read_chunk(offset, length)`, each call
+/// returning up to [`MAX_CHUNK_SIZE`] bytes, until `size` bytes have been collected or a
+/// short read signals the end of the data.
+pub async fn read_in_chunks<F>(size: u64, mut read_chunk: F) -> Result<Vec<u8>, RpcError>
+where
+    F: AsyncFnMut(u32, u32) -> Result<Vec<u8>, RpcError>,
+{
+    let total = u32::try_from(size)
+        .map_err(|_| RpcError::InvalidArgument("response is too large for the RPC protocol"))?;
+    let max_chunk = u32::try_from(MAX_CHUNK_SIZE).expect("MAX_CHUNK_SIZE fits in a u32");
+
+    let mut bytes = Vec::with_capacity(total as usize);
+    let mut offset = 0u32;
+    while offset < total {
+        let wanted = max_chunk.min(total - offset);
+        let chunk = read_chunk(offset, wanted).await?;
+        if chunk.is_empty() {
+            break;
+        }
+        let take = chunk.len().min((total - offset) as usize);
+        bytes.extend_from_slice(&chunk[..take]);
+        offset += take as u32;
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,5 +445,49 @@ mod tests {
     fn chunk_rejects_data_over_the_limit() {
         let bytes = vec![0u8; MAX_CHUNK_SIZE + 1];
         assert!(chunk(&bytes).is_err());
+    }
+
+    #[test]
+    fn read_in_chunks_reassembles_data_spanning_multiple_chunks() {
+        let data: Vec<u8> = (0..(MAX_CHUNK_SIZE * 2 + 10) as u32)
+            .map(|n| (n % 256) as u8)
+            .collect();
+        let source = data.clone();
+
+        let result = futures::executor::block_on(read_in_chunks(
+            data.len() as u64,
+            async move |offset, length| {
+                let start = offset as usize;
+                let end = (start + length as usize).min(source.len());
+                Ok(source[start..end].to_vec())
+            },
+        ))
+        .unwrap();
+
+        assert_eq!(result, data);
+    }
+
+    #[test]
+    fn read_in_chunks_stops_early_on_a_short_read() {
+        // The device reports a larger size than it actually delivers.
+        let result = futures::executor::block_on(read_in_chunks(1000, async |offset, _length| {
+            if offset == 0 {
+                Ok(vec![1, 2, 3])
+            } else {
+                Ok(Vec::new())
+            }
+        }))
+        .unwrap();
+
+        assert_eq!(result, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn read_in_chunks_propagates_errors() {
+        let result = futures::executor::block_on(read_in_chunks(10, async |_offset, _length| {
+            Err(RpcError::UnexpectedResponse)
+        }));
+
+        assert_eq!(result, Err(RpcError::UnexpectedResponse));
     }
 }

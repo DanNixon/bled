@@ -117,7 +117,7 @@ impl SerialConnection {
     }
 
     /// Deasserts DTR, stops the read pump, and closes the port.
-    pub async fn disconnect(self) {
+    pub async fn disconnect(&self) {
         let signals = SerialOutputSignals::new();
         signals.set_data_terminal_ready(false);
         let _ = JsFuture::from(self.port.set_signals_with_signals(&signals)).await;
