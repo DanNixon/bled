@@ -171,6 +171,43 @@ Use a negative shift to go backwards, or `0` to repeat the same entry.
 The default playlist runs the `Fast` and `Slow` presets of `Span Colour Chase` for 10 seconds each (`Shift(1)` after each entry).
 You can also create additional playlist JSON files and activate them by path in the web UI.
 
+## Button Handlers
+
+Active file location on SD card: `/buttons.json`
+
+This JSON file is an array of up to 8 handlers that trigger actions from the three onboard buttons (`a`, `b`, `c`).
+Each handler has a `button`, a `trigger`, and `actions`: a list of 1 to 4 actions run in order when the trigger fires.
+
+`trigger` is one of:
+
+- `"pressed"`: fires the instant the button is pushed down.
+- `{ "held": <ms> }`: fires once the button has been held continuously for at least `<ms>` milliseconds; it only fires once per press, even if held longer.
+- `{ "released": <ms> }`: fires when the button is released, but only if it had been held for at least `<ms>` milliseconds first.
+
+Each action is one of:
+
+- `{ "shift_effect": <n> }`: moves the active playlist `<n>` entries relative to the current one (negative values move backwards), independent of each entry's own `after` action. Does nothing if no playlist is active.
+- `"unload_playlist"`: unloads the active playlist, leaving the currently active effect running.
+- `"unload_effect"`: unloads the active effect (and any active playlist).
+- `"clear_output"`: clears the LED output.
+- `"fixture_reload"`: reloads the fixture configuration (and active effect) from the SD card.
+- `"reboot"`: reboots the device.
+
+```json
+[
+  { "button": "a", "trigger": "pressed", "actions": [{ "shift_effect": 1 }] },
+  { "button": "b", "trigger": { "held": 3000 }, "actions": ["reboot"] },
+  {
+    "button": "c",
+    "trigger": { "released": 5000 },
+    "actions": ["clear_output", "unload_playlist"]
+  }
+]
+```
+
+The default configuration contains a single handler: pressing button A advances the active playlist to its next entry.
+This is unrelated to the boot-time button holds described in [Getting Started](./getting-started.md) (button A to format the SD card, button B to mount it over USB MSC), which only apply during the short window immediately after power-on.
+
 ## Effect Presets
 
 An effect preset is a JSON file with a `.json` extension.
