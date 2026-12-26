@@ -13,6 +13,7 @@
 use super::{ActivePlaylistInfo, DeviceInfo, DirEntry, LedBufferInformation};
 use crate::PathString;
 use core::time::Duration;
+use getset::Getters;
 use heapless::Vec;
 use serde::{Deserialize, Serialize};
 
@@ -99,6 +100,9 @@ pub enum Request {
     /// Fetch the path of the active effect.
     GetActiveEffect,
 
+    /// Fetch the status of the effect runtime.
+    GetEffectStatus,
+
     /// Activate an effect, or unload the active effect if no path is given.
     SetActiveEffect { path: Option<PathString> },
 
@@ -151,8 +155,56 @@ pub enum Response {
     DirEntry(Option<DirEntry>),
     LedBufferInfo(LedBufferInformation),
     ActiveEffect(Option<PathString>),
+    EffectStatus(EffectStatus),
     ActivePlaylist(Option<ActivePlaylistInfo>),
     Error(ApiError),
+}
+
+/// Current state of the effect runtime.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Getters)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[getset(get = "pub")]
+pub struct EffectStatus {
+    running: bool,
+    failure: Option<EffectFailure>,
+    last_delay_ms: u64,
+}
+
+impl EffectStatus {
+    /// Updates whether an effect is running.
+    pub fn set_running(&mut self, running: bool) {
+        self.running = running;
+    }
+
+    /// Records a failure, stopping the effect runtime.
+    pub fn set_failure(&mut self, failure: EffectFailure) {
+        self.running = false;
+        self.failure = Some(failure);
+    }
+
+    /// Clears a previous failure when a new effect load begins.
+    pub fn clear_failure(&mut self) {
+        self.failure = None;
+    }
+
+    /// Updates the last delay used by the render scheduler.
+    pub fn set_last_delay_ms(&mut self, delay_ms: u64) {
+        self.last_delay_ms = delay_ms;
+    }
+}
+
+/// Failure point for an effect load or render.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum EffectFailure {
+    /// Loading or initializing the effect failed.
+    Load,
+    /// The effect failed while reporting its next frame time.
+    NextFrameTime,
+    /// The effect failed while rendering a frame.
+    Render,
+    /// The rendered frame could not be copied into the host LED buffer.
+    FrameBuffer,
 }
 
 /// API error.
@@ -221,6 +273,7 @@ mod tests {
             Request::Commit,
             Request::LedBufferInfo,
             Request::GetActiveEffect,
+            Request::GetEffectStatus,
             Request::EffectManifestStat,
             Request::EffectCommandStat,
             Request::EffectCommandRead,
@@ -320,6 +373,12 @@ mod tests {
             "/effects/demo.json".try_into().unwrap(),
         )));
         round_trip_response(&Response::ActiveEffect(None));
+        round_trip_response(&Response::EffectStatus(EffectStatus::default()));
+        round_trip_response(&Response::EffectStatus(EffectStatus {
+            running: false,
+            failure: Some(EffectFailure::FrameBuffer),
+            last_delay_ms: 25,
+        }));
         round_trip_response(&Response::ActivePlaylist(Some(ActivePlaylistInfo::new(
             "/playlist.json".try_into().unwrap(),
             Some(2),

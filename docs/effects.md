@@ -25,7 +25,8 @@ With a device connected:
 3. Select **Load effect**.
 4. Use **Unload** to stop the effect.
 
-The panel shows the active effect and its command and parameter buffers.
+The panel shows the active effect, its running or failure status, the last render delay used by the scheduler, and its command and parameter buffers.
+Failures remain visible after an effect stops or is unloaded, and are cleared when another effect load is attempted.
 Loading an effect replaces any currently active one.
 Effects and presets can also be loaded directly from the file browser in the **SD card** panel using the **Load effect** and **Load preset** action buttons.
 

@@ -280,6 +280,16 @@ impl RpcClient {
         }
     }
 
+    pub async fn get_effect_status(&mut self) -> Result<JsValue, JsError> {
+        match self
+            .call(Request::GetEffectStatus, RPC_RESPONSE_TIMEOUT)
+            .await?
+        {
+            Response::EffectStatus(status) => to_js(&status),
+            response => unexpected_response(response),
+        }
+    }
+
     pub async fn set_active_effect(&mut self, path: Option<String>) -> Result<(), JsError> {
         let path = path.as_deref().map(path_string).transpose()?;
         expect_ok(

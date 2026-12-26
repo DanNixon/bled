@@ -437,6 +437,16 @@ export class BledEffect extends HTMLElement {
           <button class="btn btn-secondary btn-sm" data-action="unload">Unload</button>
         </div>
         <span class="card-subtitle" data-role="active">No active effect loaded.</span>
+        <div class="form-row" style="margin-top:0.5rem;">
+          <div class="form-group">
+            <label>Effect status</label>
+            <span class="card-subtitle" data-role="status">Unknown</span>
+          </div>
+          <div class="form-group">
+            <label>Last render delay</label>
+            <span class="card-subtitle" data-role="delay">—</span>
+          </div>
+        </div>
 
         <div class="effect-buffers">
           <div class="form-group">
@@ -491,6 +501,8 @@ export class BledEffect extends HTMLElement {
     this.commandRawDetails = this.querySelector('[data-role="command-raw-details"]');
     this.parameterRawDetails = this.querySelector('[data-role="parameter-raw-details"]');
     this.activeLabel = this.querySelector('[data-role="active"]');
+    this.statusLabel = this.querySelector('[data-role="status"]');
+    this.delayLabel = this.querySelector('[data-role="delay"]');
     this.commandLength = this.querySelector('[data-role="command-length"]');
     this.parameterLength = this.querySelector('[data-role="parameter-length"]');
     this.commandDescription = this.querySelector('[data-role="command-description"]');
@@ -757,6 +769,17 @@ export class BledEffect extends HTMLElement {
     if (!this.device) return;
     this.renderManifest();
     try {
+      const status = await this.device.readEffectStatus();
+      const failure = typeof status.failure === 'string'
+        ? status.failure
+        : Object.keys(status.failure ?? {})[0];
+      this.statusLabel.textContent = status.running
+        ? 'Running'
+        : failure
+          ? `Failed: ${failure}`
+          : 'Stopped';
+      this.delayLabel.textContent = `${Number(status.last_delay_ms ?? 0)} ms`;
+
       const path = await this.device.readActiveEffect();
       const effectChanged = path !== this._lastEffectPath;
       this._lastEffectPath = path;
@@ -822,6 +845,7 @@ export class BledEffect extends HTMLElement {
       await this.refresh();
     } catch (error) {
       log(`Failed to load effect "${path}": ${error.message}`, 'error');
+      await this.refresh();
     }
   }
 

@@ -18,4 +18,4 @@ pub use rpc::*;
 /// Things that should increment this version:
 /// - Any change to the `api` module
 /// - Changes to the `Fixtures` struct, or any struct it contains
-pub const VERSION: i32 = 2;
+pub const VERSION: i32 = 3;
