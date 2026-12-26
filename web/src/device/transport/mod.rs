@@ -1,0 +1,3 @@
+//! Byte-stream transports carrying the RPC protocol to a connected device.
+
+pub mod frame;
