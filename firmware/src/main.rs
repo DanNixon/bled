@@ -6,6 +6,7 @@ extern crate alloc;
 
 mod api;
 mod boards;
+mod button_handlers;
 mod buttons;
 mod config;
 mod effect;
@@ -118,6 +119,7 @@ async fn main(spawner: Spawner) {
 
         config::init(&sd).await;
         config::reload_fixtures(&sd).await;
+        let button_handlers_config = config::load_button_handlers(&sd).await;
 
         info!("{}", device_info());
 
@@ -149,6 +151,11 @@ async fn main(spawner: Spawner) {
 
         spawner.spawn(unwrap!(effect::task(sd.clone())));
         spawner.spawn(unwrap!(playlist::task(sd)));
+
+        spawner.spawn(unwrap!(button_handlers::task(
+            button_handlers_config,
+            buttons::button_events_subscriber(),
+        )));
 
         spawner.spawn(unwrap!(status::task(status_led, p.WATCHDOG)));
     }
