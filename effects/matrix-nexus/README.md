@@ -18,7 +18,7 @@ Parameter buffer: 22 bytes.
 
 | Field | Offset | Type | Default | Description |
 | :-- | :-- | :-- | :-- | :-- |
-| Frame Interval | 0–1 | `u16` little-endian | 50 ms | Time between animation frames in milliseconds. Values below 1 are treated as 1 ms. |
+| Frame Interval | 0–1 | `u16` little-endian | 100 ms | Time between animation frames in milliseconds. Values below 1 are treated as 1 ms. |
 | Spawn Interval | 2–3 | `u16` little-endian | 500 ms | Approximate time between pulse spawns in milliseconds (`0` disables new spawns). |
 | Trail Length | 4 | `u8` | 8 | Length of each pulse's fading tail in pixels. |
 | Speed | 5 | `u8` | 15 | Base pulse speed in pixels per second (each pulse varies between `0.7×` and `1.7×` of this speed). |

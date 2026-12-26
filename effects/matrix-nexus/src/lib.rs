@@ -6,7 +6,7 @@ use rand::{Rng, SeedableRng, rngs::SmallRng};
 const MAX_PULSES: usize = 32;
 const FP_SCALE: u32 = 1000;
 
-const DEFAULT_FRAME_INTERVAL_MS: u16 = 50;
+const DEFAULT_FRAME_INTERVAL_MS: u16 = 100;
 const DEFAULT_SPAWN_INTERVAL_MS: u16 = 500;
 const DEFAULT_TRAIL_LENGTH: u8 = 8;
 const DEFAULT_SPEED: u8 = 15;
