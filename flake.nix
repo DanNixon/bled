@@ -20,8 +20,8 @@
         flip-link
         probe-rs-tools
         picotool
-        wasm-pack
         binaryen
+        trunk
 
         # PCB tools
         kikit

@@ -10,7 +10,7 @@ Pre-built effects are available from the latest CI build [Effects (WebAssembly m
 Each effect has its own directory containing the module and any bundled presets.
 
 Copy the effect directories into an `effects` directory at the root of the SD card, so that modules and presets live at paths such as `/effects/matrix_text/matrix_text.wasm` and `/effects/span_painter/pink-painter.json`.
-You can also upload `effects.zip` directly from the web UI's **Files** page by setting the extract directory to `/effects`.
+You can also upload `effects.zip` directly from the web UI's **SD card** panel by setting the extract directory to `/effects`.
 The bundled presets refer to their `.wasm` modules by relative filename, so they work wherever the effect directory is placed on the SD card as long as the preset and module stay in the same directory.
 Modules and presets can be loaded from any path; all paths are limited to 64 bytes.
 
@@ -44,9 +44,8 @@ Effects expose two byte buffers:
 - **Parameter buffer**: persistent configuration, such as speed, colours, and text.
 
 Both buffers have a fixed length chosen by the effect.
-When the effect publishes a manifest, the web UI renders a field table with each field's name, type, offset, and description, along with appropriate controls (checkboxes, number inputs, colour pickers, font selectors, and text boxes).
-The raw hex editors remain available and are the only option when an effect has no manifest.
-Edit the values, then use **Write command buffer** or **Write parameter buffer**; **Read** reloads the current values from the device.
+The web UI renders a field table from the effect's manifest with each field's name, type, and description, along with appropriate controls (checkboxes, number inputs, colour pickers, enum selectors, and text boxes).
+Edit the values, then use **Write command buffer** or **Write parameter buffer** to send them to the device.
 The command buffer is consumed by the effect, so a one-shot action generally needs to be written again for each trigger.
 
 Multi-byte integers are little-endian.

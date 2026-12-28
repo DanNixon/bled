@@ -1,0 +1,744 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0f17;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --accent: #38bdf8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.app-header {
+  padding: 1.5rem;
+  border-bottom: 1px solid #1e293b;
+}
+
+.app-header h1 {
+  margin: 0;
+  color: var(--accent);
+}
+
+.app-header p {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  text-decoration: none;
+}
+
+.app-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  align-items: start;
+}
+
+/* Phones/narrow windows: stack the device tree above the main panel
+   instead of squeezing both into a fixed-width sidebar layout. */
+@media (max-width: 720px) {
+  .app-layout {
+    grid-template-columns: 1fr;
+    padding: 1rem;
+    gap: 1rem;
+  }
+}
+
+.app-main-panel {
+  min-width: 0;
+}
+
+.panel-placeholder {
+  color: var(--text-muted);
+}
+
+.tree {
+  background: #111827;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+
+.tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 0.5rem;
+}
+
+.tree-heading {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.icon {
+  width: 1rem;
+  height: 1rem;
+  display: block;
+}
+
+.connect-menu {
+  position: relative;
+}
+
+.connect-menu-trigger {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.25rem;
+  display: flex;
+}
+
+.connect-menu-trigger:hover {
+  color: var(--accent);
+}
+
+.connect-menu-list {
+  display: none;
+  list-style: none;
+  position: absolute;
+  /* No gap to the trigger above (overriding the default <ul> margin, not just leaving it unset):
+     the list is absolutely positioned, so any margin here would leave a sliver of dead space outside .connect-menu's hoverable box,
+     closing the menu before the pointer could cross it to reach the list.
+     The visual gap is padding-top instead, which is part of the list's own (still hoverable) box. */
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  margin: 0;
+  padding: 0.6rem 0.35rem 0.35rem;
+  min-width: 12rem;
+  background: #111827;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.connect-menu:hover .connect-menu-list,
+.connect-menu.open .connect-menu-list {
+  display: block;
+}
+
+.connect-menu-list li + li {
+  margin-top: 0.25rem;
+}
+
+.connect-menu-list button {
+  width: 100%;
+  text-align: left;
+}
+
+.tree-empty {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.tree-root {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree-children {
+  list-style: none;
+  margin: 0.1rem 0 0.1rem 0.6rem;
+  padding-left: 0.75rem;
+  border-left: 1px dashed #334155;
+}
+
+.tree-children.tree-collapsed {
+  display: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  border-radius: 6px;
+}
+
+.tree-row.selected {
+  background: #1e293b;
+}
+
+.tree-toggle-slot {
+  flex-shrink: 0;
+  width: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tree-toggle {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  width: 100%;
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.tree-toggle:hover {
+  color: var(--text);
+}
+
+.tree-label {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text);
+  padding: 0.3rem 0.25rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-action {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.25rem;
+  display: flex;
+}
+
+.tree-action:hover {
+  color: #f87171;
+}
+
+.card {
+  background: #111827;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  padding: 1.25rem;
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.card-header h2 {
+  margin: 0;
+}
+
+.card-subtitle {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.form-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+button {
+  background: #1e293b;
+  color: var(--text);
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.btn-danger {
+  background: #7f1d1d;
+  border-color: #991b1b;
+}
+
+.alert {
+  background: #451a1a;
+  border: 1px solid #7f1d1d;
+  color: #fecaca;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.info-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.info-box {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+}
+
+.info-box-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.info-box-value {
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.commit-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  border-top: 1px solid #1e293b;
+  padding-top: 0.75rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal {
+  background: #111827;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 1.25rem;
+  max-width: min(24rem, 90vw);
+}
+
+.modal h3 {
+  margin-top: 0;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.field input {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.35rem 0.5rem;
+  width: 7rem;
+}
+
+.colour-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.colour-picker input[type="color"] {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.hex-input {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.35rem 0.5rem;
+  width: 6.5rem;
+  text-transform: uppercase;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.channel input {
+  width: 3.5rem;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.3rem 0.4rem;
+}
+
+.swatches {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.swatch {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 1px solid #334155;
+  cursor: pointer;
+  padding: 0;
+}
+
+.full-width {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dir-table-wrap {
+  max-height: 260px;
+  overflow-x: auto;
+  overflow-y: auto;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+}
+
+.dir-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.dir-table th,
+.dir-table td {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  border-bottom: 1px solid #1e293b;
+}
+
+.dir-table th {
+  background: #0f172a;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  position: sticky;
+  top: 0;
+}
+
+.dir-row-name {
+  background: none;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.dir-row-name:hover {
+  color: #38bdf8;
+}
+
+.dir-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.editor-container {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.editor-meta {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.button-label {
+  display: inline-flex;
+  align-items: center;
+  background: #1e293b;
+  color: var(--text);
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.hex-view {
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.code-editor {
+  width: 100%;
+  min-height: 10rem;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.6rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.effect-buffers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.effect-buffers h3 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+.field-input {
+  width: 100%;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.3rem 0.5rem;
+  box-sizing: border-box;
+}
+
+.effect-preset-save {
+  border-top: 1px solid #1e293b;
+  padding-top: 1rem;
+  margin-top: 1rem;
+}
+
+.effect-preset-save h3 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+.log-panel {
+  margin: 0 1.5rem 1.5rem;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  background: #0f172a;
+}
+
+.log-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #1e293b;
+  font-weight: 600;
+}
+
+.log-panel-header button {
+  background: #1e293b;
+  color: var(--text);
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.card-title {
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.form-group > label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sim-card .card-header > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.sim-playback-controls {
+  align-items: center;
+}
+
+.sim-limit-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sim-quickbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+  border-top: 1px solid #1e293b;
+  border-bottom: 1px solid #1e293b;
+  padding: 1rem 0;
+  margin-bottom: 1rem;
+}
+
+.sim-quick-group {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.sim-quick-group select {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.35rem 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.sim-stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  /* Fixture canvases are sized in real pixels to stay legible, so a large fixture can be wider than a phone screen;
+     scroll it locally instead of stretching the page. */
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sim-fixture-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  /* Keep the canvas at its natural size rather than letting flexbox squish it when .sim-stage's horizontal scrollbar kicks in. */
+  flex-shrink: 0;
+}
+
+.sim-fixture-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.sim-fixture-name {
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+
+.sim-fixture-badge {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.sim-fixture-meta {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.sim-canvas-wrap {
+  background: #05070c;
+  border-radius: 6px;
+  padding: 0.5rem;
+  align-self: flex-start;
+}
+
+.sim-canvas-wrap canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+.sim-fixture-spans {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.sim-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #1e293b;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.sim-metrics {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-output {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  height: 160px;
+  overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #e2e8f0;
+}

@@ -1,7 +1,8 @@
 default: check
 
 build:
-    wasm-pack build --target web --out-dir app/pkg
+    mkdir -p effects
+    trunk build --release
 
 test:
     cargo test
@@ -10,11 +11,12 @@ fmt:
     cargo fmt
 
 clippy:
-    cargo clippy -- -D warnings
+    cargo clippy --target wasm32-unknown-unknown -- -D warnings
 
 check: clippy test
     cargo fmt --check
     cargo deny check
 
-serve: build
-    python3 -m http.server 8080 --directory app
+serve:
+    mkdir -p effects
+    trunk serve

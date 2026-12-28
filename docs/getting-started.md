@@ -31,7 +31,7 @@ You should then see the device information populated in the UI.
 ## Configuration
 
 Configuration lives in files on the SD card, described in [Configuration Files](./configuration-files.md).
-You can edit them with the web UI's **Files** page or by mounting the card over USB MSC.
+You can edit them in the web UI's **SD card** panel or by mounting the card over USB MSC.
 
 To make the SD card appear as a storage device over USB, boot the board with the B button held down.
 
