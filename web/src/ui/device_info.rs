@@ -1,4 +1,4 @@
-//! Device info panel: firmware/API versions, boot reason, uptime, and device actions (refresh, reload fixtures, reboot, commit).
+//! Device info panel: firmware/API versions, boot reason, uptime, and device actions (refresh, reload fixtures, reboot).
 
 use crate::{device::registry::DeviceEntry, format, ui::modal::ConfirmModal};
 use bled_core::api::DeviceInfo;
@@ -81,25 +81,6 @@ pub fn DeviceInfoPanel(entry: DeviceEntry) -> impl IntoView {
         });
     });
 
-    let commit = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
-        leptos::task::spawn_local(async move {
-            let device_rc = device.get_untracked();
-            let Ok(mut device) = device_rc.try_borrow_mut() else {
-                error.set(Some("Device is busy; try again.".to_string()));
-                busy.set(false);
-                return;
-            };
-            if let Err(message) = device.commit().await {
-                error.set(Some(message));
-            }
-            busy.set(false);
-        });
-    };
-
     view! {
         <section class="card">
             <div class="card-header">
@@ -152,11 +133,6 @@ pub fn DeviceInfoPanel(entry: DeviceEntry) -> impl IntoView {
                         _ => "—".to_string(),
                     }
                 })/>
-            </div>
-
-            <div class="commit-row">
-                <p class="card-subtitle">"Flushes the staged LED data buffer to all physical LED outputs."</p>
-                <button disabled=busy on:click=commit>"Commit & Render"</button>
             </div>
         </section>
 
