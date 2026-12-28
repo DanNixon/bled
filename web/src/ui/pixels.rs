@@ -236,116 +236,118 @@ pub fn PixelsPanel(device: DeviceSignal, target: PixelTarget) -> impl IntoView {
                     .collect::<Vec<_>>()}
             </div>
 
-            <div class="pixels-section">
-                <h3 class="pixels-section-title">"Pixel range"</h3>
-                <div class="form-row">
-                    <label class="field">
-                        "Start"
-                        <input
-                            type="number"
-                            min="0"
-                            max=last_index.to_string()
-                            prop:value=move || start.get()
-                            on:input=move |ev| {
-                                if let Ok(value) = event_target_value(&ev).parse::<u32>() {
-                                    start.set(value.min(last_index));
-                                }
-                            }
-                        />
-                    </label>
-                    <label class="field">
-                        "Count"
-                        <input
-                            type="number"
-                            min="1"
-                            max=total.to_string()
-                            prop:value=move || count.get()
-                            on:input=move |ev| {
-                                if let Ok(value) = event_target_value(&ev).parse::<u32>() {
-                                    count.set(value.max(1).min(total));
-                                }
-                            }
-                        />
-                    </label>
-                </div>
-                <p class="pixels-range-hint">{range_hint}</p>
-                <p class="pixels-range-hint">{range_summary}</p>
-            </div>
-
-            <div class="pixels-section">
-                <h3 class="pixels-section-title">"Colour"</h3>
-                <div class="colour-picker">
-                    <input type="color" prop:value=move || hex.get() on:input=on_hex_input/>
-                    <input
-                        type="text"
-                        class="hex-input"
-                        maxlength="7"
-                        prop:value=move || hex.get()
-                        on:change=on_hex_input
-                    />
-                    <label class="channel">
-                        "R"
-                        <input
-                            type="number"
-                            min="0"
-                            max="255"
-                            prop:value=move || red.get()
-                            on:input=move |ev| {
-                                if let Ok(value) = event_target_value(&ev).parse() {
-                                    red.set(value);
-                                }
-                            }
-                        />
-                    </label>
-                    <label class="channel">
-                        "G"
-                        <input
-                            type="number"
-                            min="0"
-                            max="255"
-                            prop:value=move || green.get()
-                            on:input=move |ev| {
-                                if let Ok(value) = event_target_value(&ev).parse() {
-                                    green.set(value);
-                                }
-                            }
-                        />
-                    </label>
-                    <label class="channel">
-                        "B"
-                        <input
-                            type="number"
-                            min="0"
-                            max="255"
-                            prop:value=move || blue.get()
-                            on:input=move |ev| {
-                                if let Ok(value) = event_target_value(&ev).parse() {
-                                    blue.set(value);
-                                }
-                            }
-                        />
-                    </label>
-                </div>
-
-                <div class="swatches">
-                    {SWATCHES
-                        .iter()
-                        .map(|&(name, r, g, b)| {
-                            let hex = colour::to_hex(r, g, b);
-                            view! {
-                                <button
-                                    class="swatch"
-                                    title=name
-                                    style=format!("background: {hex}")
-                                    on:click=move |_| {
-                                        red.set(r);
-                                        green.set(g);
-                                        blue.set(b);
+            <div class="pixels-columns">
+                <div>
+                    <h3 class="pixels-section-title">"Pixel range"</h3>
+                    <div class="form-row">
+                        <label class="field">
+                            "Start"
+                            <input
+                                type="number"
+                                min="0"
+                                max=last_index.to_string()
+                                prop:value=move || start.get()
+                                on:input=move |ev| {
+                                    if let Ok(value) = event_target_value(&ev).parse::<u32>() {
+                                        start.set(value.min(last_index));
                                     }
-                                ></button>
-                            }
-                        })
-                        .collect::<Vec<_>>()}
+                                }
+                            />
+                        </label>
+                        <label class="field">
+                            "Count"
+                            <input
+                                type="number"
+                                min="1"
+                                max=total.to_string()
+                                prop:value=move || count.get()
+                                on:input=move |ev| {
+                                    if let Ok(value) = event_target_value(&ev).parse::<u32>() {
+                                        count.set(value.max(1).min(total));
+                                    }
+                                }
+                            />
+                        </label>
+                    </div>
+                    <p class="pixels-range-hint">{range_hint}</p>
+                    <p class="pixels-range-hint">{range_summary}</p>
+                </div>
+
+                <div>
+                    <h3 class="pixels-section-title">"Colour"</h3>
+                    <div class="colour-picker">
+                        <input type="color" prop:value=move || hex.get() on:input=on_hex_input/>
+                        <input
+                            type="text"
+                            class="hex-input"
+                            maxlength="7"
+                            prop:value=move || hex.get()
+                            on:change=on_hex_input
+                        />
+                        <label class="channel">
+                            "R"
+                            <input
+                                type="number"
+                                min="0"
+                                max="255"
+                                prop:value=move || red.get()
+                                on:input=move |ev| {
+                                    if let Ok(value) = event_target_value(&ev).parse() {
+                                        red.set(value);
+                                    }
+                                }
+                            />
+                        </label>
+                        <label class="channel">
+                            "G"
+                            <input
+                                type="number"
+                                min="0"
+                                max="255"
+                                prop:value=move || green.get()
+                                on:input=move |ev| {
+                                    if let Ok(value) = event_target_value(&ev).parse() {
+                                        green.set(value);
+                                    }
+                                }
+                            />
+                        </label>
+                        <label class="channel">
+                            "B"
+                            <input
+                                type="number"
+                                min="0"
+                                max="255"
+                                prop:value=move || blue.get()
+                                on:input=move |ev| {
+                                    if let Ok(value) = event_target_value(&ev).parse() {
+                                        blue.set(value);
+                                    }
+                                }
+                            />
+                        </label>
+                    </div>
+
+                    <div class="swatches">
+                        {SWATCHES
+                            .iter()
+                            .map(|&(name, r, g, b)| {
+                                let hex = colour::to_hex(r, g, b);
+                                view! {
+                                    <button
+                                        class="swatch"
+                                        title=name
+                                        style=format!("background: {hex}")
+                                        on:click=move |_| {
+                                            red.set(r);
+                                            green.set(g);
+                                            blue.set(b);
+                                        }
+                                    ></button>
+                                }
+                            })
+                            .collect::<Vec<_>>()}
+                    </div>
                 </div>
             </div>
 
