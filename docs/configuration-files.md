@@ -1,7 +1,7 @@
 # Configuration Files
 
 BLED reads its configuration from files at the root of the SD card.
-You can edit them in the web UI's **Files** page or by mounting the card over USB MSC (boot with the B button held).
+You can edit them in the web UI's **SD card** panel or by mounting the card over USB MSC (boot with the B button held).
 
 If a built-in configuration file is missing or invalid, BLED writes a default; an existing unreadable or invalid file is renamed to a corresponding `*-OLD.*` path when possible.
 Reload settings or reboot as appropriate after editing.
