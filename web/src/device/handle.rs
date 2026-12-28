@@ -638,13 +638,6 @@ impl Device {
         }
     }
 
-    pub async fn commit(&mut self) -> Result<(), String> {
-        match self {
-            Self::Rpc(device) => device.commit().await.map_err(|error| error.to_string()),
-            Self::Simulated(device) => device.commit().await,
-        }
-    }
-
     /// Sets `count` pixels to `colour` starting at span-local pixel index `start`, then commits.
     pub async fn set_span_pixels(
         &mut self,
