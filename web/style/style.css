@@ -433,7 +433,10 @@ button.btn-danger {
   padding: 0;
 }
 
-.pixels-section {
+.pixels-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
   margin-bottom: 1rem;
 }
 
