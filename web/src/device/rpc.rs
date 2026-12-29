@@ -11,6 +11,7 @@ use bled_core::{
         RPC_ACK_TIMEOUT, RPC_CHANNEL_ID, RPC_FRAME_BUF_LEN, RPC_LOAD_TIMEOUT, RPC_RESPONSE_TIMEOUT,
         Request, Response,
     },
+    power_management::BatteryStatusResponse,
 };
 use std::time::Duration;
 
@@ -115,6 +116,16 @@ impl<S: FrameSink> DeviceRpc<S> {
             .await?
         {
             Response::DeviceInfo(info) => Ok(info),
+            _ => Err(RpcError::UnexpectedResponse),
+        }
+    }
+
+    pub async fn read_battery_status(&mut self) -> Result<BatteryStatusResponse, RpcError> {
+        match self
+            .call(Request::GetBatteryStatus, RPC_RESPONSE_TIMEOUT)
+            .await?
+        {
+            Response::BatteryStatus(response) => Ok(response),
             _ => Err(RpcError::UnexpectedResponse),
         }
     }

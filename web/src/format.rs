@@ -1,4 +1,4 @@
-//! Byte count, uptime, and hex dump formatting for display in the UI.
+//! Byte count, uptime, battery charge and voltage, and hex dump formatting for display in the UI.
 
 use std::fmt::Write as _;
 
@@ -33,6 +33,16 @@ pub fn uptime(ms: u64) -> String {
     }
     let _ = write!(out, "{seconds}s ({ms} ms)");
     out
+}
+
+/// Formats a fraction as a whole percentage, e.g. `0.75` as `75%`.
+pub fn percent(fraction: f32) -> String {
+    format!("{:.0}%", fraction * 100.0)
+}
+
+/// Formats a voltage in volts to two decimal places, e.g. `3.87 V`.
+pub fn volts(voltage: f32) -> String {
+    format!("{voltage:.2} V")
 }
 
 /// Renders a `hexdump`-style view of `data`, at most `max_bytes` of it,
@@ -120,6 +130,21 @@ mod tests {
         assert_eq!(uptime(65_000), "1m 5s (65000 ms)");
         assert_eq!(uptime(3_665_000), "1h 1m 5s (3665000 ms)");
         assert_eq!(uptime(93_784_000), "1d 2h 3m 4s (93784000 ms)");
+    }
+
+    #[test]
+    fn percent_formats_whole_percentages() {
+        assert_eq!(percent(0.0), "0%");
+        assert_eq!(percent(0.75), "75%");
+        assert_eq!(percent(1.0), "100%");
+        assert_eq!(percent(0.126), "13%");
+    }
+
+    #[test]
+    fn volts_formats_two_decimal_places() {
+        assert_eq!(volts(3.87), "3.87 V");
+        assert_eq!(volts(4.2), "4.20 V");
+        assert_eq!(volts(0.0), "0.00 V");
     }
 
     #[test]
