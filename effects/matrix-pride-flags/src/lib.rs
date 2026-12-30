@@ -892,78 +892,43 @@ impl MatrixPrideFlags {
             (shown_count.saturating_sub(1) as u32).saturating_mul(effective_spacing);
         let avail_width = width.saturating_sub(total_spacing);
 
-        for row in 0..height {
-            for col in 0..width {
-                let colour = if shown_count == 0 || avail_width == 0 {
-                    BLACK
-                } else {
-                    match find_flag_column(col, shown_count as u32, avail_width, effective_spacing)
-                    {
-                        Some((flag_idx, local_x, flag_w)) => {
-                            let flag = active[flag_idx as usize];
-                            let raw = sample_flag(
-                                flag,
-                                colour_mode,
-                                local_x,
-                                row,
-                                flag_w,
-                                height,
-                                orientation,
-                            );
-                            scale_brightness(raw, brightness)
-                        }
-                        None => BLACK,
+        let mut canvas = MatrixCanvas::new(target_fixture_idx, target_matrix, fixtures, pixels);
+        canvas.clear(Rgb888::new(BLACK.r, BLACK.g, BLACK.b));
+
+        // Paint each flag's columns directly instead of resolving a column-to-flag
+        // mapping per pixel: the flag widths and spacing are fixed for the whole
+        // repaint, so walk the layout once.
+        if shown_count > 0 && avail_width > 0 {
+            let base_w = avail_width / shown_count as u32;
+            let remainder = avail_width % shown_count as u32;
+            let mut cursor = 0u32;
+            for (flag_idx, &flag) in active.iter().enumerate().take(shown_count) {
+                let flag_w = base_w + u32::from((flag_idx as u32) < remainder);
+                for local_x in 0..flag_w {
+                    let col = cursor + local_x;
+                    for row in 0..height {
+                        let raw = sample_flag(
+                            flag,
+                            colour_mode,
+                            local_x,
+                            row,
+                            flag_w,
+                            height,
+                            orientation,
+                        );
+                        let colour = scale_brightness(raw, brightness);
+                        canvas.set_pixel(
+                            Point::new(col as i32, row as i32),
+                            Rgb888::new(colour.r, colour.g, colour.b),
+                        );
                     }
-                };
-
-                let Some(local_pixel_idx) =
-                    target_matrix.pixel_index(Point::new(col as i32, row as i32))
-                else {
-                    return RenderResult::Error;
-                };
-
-                let Some(global_pixel_idx) =
-                    fixtures.fixture_pixel_index::<4>(target_fixture_idx, local_pixel_idx)
-                else {
-                    return RenderResult::Error;
-                };
-
-                if global_pixel_idx >= pixels.len() {
-                    return RenderResult::Error;
                 }
-
-                pixels[global_pixel_idx] = colour;
+                cursor += flag_w + effective_spacing;
             }
         }
 
         RenderResult::Changed
     }
-}
-
-/// Given a matrix column `col`, determine which flag (if any) occupies it, along with
-/// the column's local offset `local_x` within that flag and the flag's width `flag_w`.
-fn find_flag_column(
-    col: u32,
-    shown_count: u32,
-    avail_width: u32,
-    spacing: u32,
-) -> Option<(u32, u32, u32)> {
-    let base_w = avail_width / shown_count;
-    let remainder = avail_width % shown_count;
-
-    let mut cursor = 0;
-    for idx in 0..shown_count {
-        let flag_w = base_w + u32::from(idx < remainder);
-        let end = cursor + flag_w;
-        if col >= cursor && col < end {
-            return Some((idx, col - cursor, flag_w));
-        }
-        cursor = end + spacing;
-        if col < cursor {
-            return None;
-        }
-    }
-    None
 }
 
 #[cfg(test)]
