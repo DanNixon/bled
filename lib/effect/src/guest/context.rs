@@ -1,5 +1,6 @@
 use super::Frame;
 use bled_core::{
+    RGB8,
     config::Fixtures,
     effect::{
         TypedBuffer, TypedBufferMut,
@@ -16,7 +17,8 @@ pub struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    pub(crate) fn new(
+    /// Create a new effect execution context over the given buffers.
+    pub fn new(
         fixtures: &'a Fixtures,
         frame: &'a mut [u8],
         command: &'a mut [u8],
@@ -28,6 +30,21 @@ impl<'a> Context<'a> {
             command,
             parameters,
         }
+    }
+
+    /// Create a new effect execution context over a slice of [`RGB8`] pixels.
+    pub fn from_pixels(
+        fixtures: &'a Fixtures,
+        pixels: &'a mut [RGB8],
+        command: &'a mut [u8],
+        parameters: &'a mut [u8],
+    ) -> Self {
+        Self::new(
+            fixtures,
+            bytemuck::cast_slice_mut(pixels),
+            command,
+            parameters,
+        )
     }
 
     /// Read the device's fixture configuration.

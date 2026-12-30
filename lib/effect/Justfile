@@ -2,12 +2,14 @@ default: check
 
 test:
     cargo test
+    cargo test --features std
 
 fmt:
     cargo fmt
 
 clippy:
     cargo clippy -- -D warnings
+    cargo clippy --tests --features std -- -D warnings
 
 check: clippy test
     cargo fmt --check
