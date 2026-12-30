@@ -17,6 +17,9 @@ pub(super) struct RenderedFrame {
 }
 
 struct ActiveEffect {
+    /// Path used for activation: either a `.wasm` module or a `.json` preset.
+    effect_path: PathString,
+    /// Resolved `.wasm` module path backing the loaded instance.
     module_path: PathString,
     instance: EffectInstance,
 }
@@ -187,7 +190,7 @@ async fn handle_runtime_command(
     match command {
         RuntimeCommand::Unload => {
             status.set_running(false);
-            RuntimeResponse::Path(active_effect.take().map(|effect| effect.module_path))
+            RuntimeResponse::Path(active_effect.take().map(|effect| effect.effect_path))
         }
         RuntimeCommand::Activate(path) => {
             if path.is_some() {
@@ -211,7 +214,7 @@ async fn handle_runtime_command(
         RuntimeCommand::ActivePath => RuntimeResponse::Path(
             active_effect
                 .as_ref()
-                .map(|effect| effect.module_path.clone()),
+                .map(|effect| effect.effect_path.clone()),
         ),
         RuntimeCommand::ManifestStat => RuntimeResponse::ManifestStat(
             active_effect
@@ -270,17 +273,51 @@ async fn handle_activate(
     active_effect: &mut Option<ActiveEffect>,
     path: Option<PathString>,
 ) -> Result<(), ()> {
-    *active_effect = None;
+    let Some(effect_path) = path else {
+        *active_effect = None;
+        return Ok(());
+    };
 
-    if let Some(module_path) = path {
-        let instance = loader::load(sd, module_path.as_str()).await?;
-        info!("Loaded effect: {}", module_path.as_str());
-        *active_effect = Some(ActiveEffect {
-            module_path,
-            instance,
-        });
+    let loader::EffectRequest {
+        module_path,
+        preset,
+    } = loader::resolve_request(sd, &effect_path).await?;
+
+    if let Some(mut active) = active_effect.take()
+        && active.module_path == module_path
+    {
+        // The same WASM module is already loaded: keep it loaded and reinitialise it
+        // in place instead of reading and recompiling the module.
+        let mut reused = true;
+        if let Err(error) = active.instance.reinit() {
+            warn!(
+                "Failed to reinitialise effect '{}': {}",
+                module_path.as_str(),
+                defmt::Debug2Format(&error)
+            );
+            reused = false;
+        } else if let Some(preset) = preset.as_ref()
+            && loader::apply_preset_data(&mut active.instance, preset).is_err()
+        {
+            reused = false;
+        }
+
+        if reused {
+            info!("Reinitialised effect: {}", effect_path.as_str());
+            active.effect_path = effect_path;
+            *active_effect = Some(active);
+            return Ok(());
+        }
+        // Reuse failed; the stale instance is dropped and a fresh load is attempted below.
     }
 
+    let instance = loader::load(sd, &module_path, preset.as_ref()).await?;
+    info!("Loaded effect: {}", effect_path.as_str());
+    *active_effect = Some(ActiveEffect {
+        effect_path,
+        module_path,
+        instance,
+    });
     Ok(())
 }
 
