@@ -84,46 +84,54 @@ impl LifeGame {
         }
     }
 
-    fn step(&self, next: &mut Self, width: u32, height: u32) {
+    /// Advances the simulation by one generation into `next`, returning whether any
+    /// cell changed state. An oversized grid abandons the step and leaves `next`
+    /// clear, which always counts as a change.
+    fn step(&self, next: &mut Self, width: u32, height: u32) -> bool {
         next.cells = [0; BITSET_WORDS];
-        let Some(total_cells) = (width as usize)
+        let fits = (width as usize)
             .checked_mul(height as usize)
-            .filter(|&total| total <= MAX_CELLS)
-        else {
-            return;
-        };
-        let w = width as i32;
-        let h = height as i32;
+            .is_some_and(|total| total <= MAX_CELLS);
+        if !fits {
+            return true;
+        }
+        let w = width as usize;
+        let h = height as usize;
+        let mut changed = false;
 
         for y in 0..h {
+            let row = y * w;
+            let up = if y == 0 { (h - 1) * w } else { row - w };
+            let down = if y + 1 == h { 0 } else { row + w };
+
             for x in 0..w {
-                let idx = (y as usize) * (width as usize) + (x as usize);
-                if idx >= total_cells {
-                    continue;
-                }
+                let left = if x == 0 { w - 1 } else { x - 1 };
+                let right = if x + 1 == w { 0 } else { x + 1 };
 
-                let mut live_neighbours = 0;
-                for dy in [-1, 0, 1] {
-                    for dx in [-1, 0, 1] {
-                        if dx == 0 && dy == 0 {
-                            continue;
-                        }
-                        let nx = (x + dx).rem_euclid(w);
-                        let ny = (y + dy).rem_euclid(h);
-                        let n_idx = (ny as usize) * (width as usize) + (nx as usize);
-                        if self.get(n_idx) {
-                            live_neighbours += 1;
-                        }
-                    }
-                }
+                let neighbours = is_live(&self.cells, up + left) as u8
+                    + is_live(&self.cells, up + x) as u8
+                    + is_live(&self.cells, up + right) as u8
+                    + is_live(&self.cells, row + left) as u8
+                    + is_live(&self.cells, row + right) as u8
+                    + is_live(&self.cells, down + left) as u8
+                    + is_live(&self.cells, down + x) as u8
+                    + is_live(&self.cells, down + right) as u8;
 
-                let alive = self.get(idx);
-                let next_alive =
-                    matches!((alive, live_neighbours), (true, 2) | (true, 3) | (false, 3));
-                next.set(idx, next_alive);
+                let alive = is_live(&self.cells, row + x);
+                let next_alive = matches!((alive, neighbours), (true, 2) | (true, 3) | (false, 3));
+                changed |= next_alive != alive;
+                if next_alive {
+                    let idx = row + x;
+                    next.cells[idx >> 6] |= 1u64 << (idx & 63);
+                }
             }
         }
+        changed
     }
+}
+
+fn is_live(cells: &[u64; BITSET_WORDS], idx: usize) -> bool {
+    (cells[idx >> 6] & (1u64 << (idx & 63))) != 0
 }
 
 fn matrix_cell_count(matrix: &Matrix2d) -> Option<usize> {
@@ -136,6 +144,13 @@ struct MatrixGameOfLife {
     games: [LifeGame; 3],
     rng: SmallRng,
     last_timestamp_ms: Option<u32>,
+    /// The first matrix fixture in the configuration, resolved once at init because
+    /// the fixture configuration is immutable for the instance's lifetime.
+    target: Option<(usize, Matrix2d)>,
+    /// Brightness the frame was last painted with, and whether it has been painted
+    /// at all, so renders that would not change a pixel can be skipped.
+    last_painted_brightness: (u8, u8, u8),
+    has_painted: bool,
 }
 
 impl Effect for MatrixGameOfLife {
@@ -151,16 +166,18 @@ impl Effect for MatrixGameOfLife {
         let mut rng = SmallRng::from_seed(ctx.entropy());
         let mut games = [LifeGame::new(); 3];
 
-        let target_matrix = ctx.fixtures().as_slice().iter().find_map(|fixture| {
-            if let PixelLayout::Matrix2d(matrix) = fixture.layout() {
-                Some(*matrix)
-            } else {
-                None
-            }
-        });
+        let target = ctx
+            .fixtures()
+            .as_slice()
+            .iter()
+            .enumerate()
+            .find_map(|(idx, fixture)| match fixture.layout() {
+                PixelLayout::Matrix2d(matrix) => Some((idx, *matrix)),
+                _ => None,
+            });
 
-        let total_cells = match target_matrix {
-            Some(ref matrix) => matrix_cell_count(matrix).ok_or(())?,
+        let total_cells = match target {
+            Some((_, ref matrix)) => matrix_cell_count(matrix).ok_or(())?,
             None => 0,
         };
 
@@ -172,6 +189,9 @@ impl Effect for MatrixGameOfLife {
             games,
             rng,
             last_timestamp_ms: None,
+            target,
+            last_painted_brightness: (0, 0, 0),
+            has_painted: false,
         })
     }
 
@@ -184,17 +204,7 @@ impl Effect for MatrixGameOfLife {
     fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult {
         self.last_timestamp_ms = Some(timestamp_ms);
 
-        let first_matrix =
-            ctx.fixtures()
-                .as_slice()
-                .iter()
-                .enumerate()
-                .find_map(|(idx, fixture)| match fixture.layout() {
-                    PixelLayout::Matrix2d(matrix) => Some((idx, *matrix)),
-                    _ => None,
-                });
-
-        let Some((target_fixture_idx, target_matrix)) = first_matrix else {
+        let Some((target_fixture_idx, target_matrix)) = self.target else {
             return RenderResult::Unchanged;
         };
 
@@ -209,75 +219,74 @@ impl Effect for MatrixGameOfLife {
             return RenderResult::Error;
         };
 
+        let mut randomized = false;
         {
             let mut command = ctx.command_mut();
             if command.get(&CMD_RESET_RED).unwrap() {
                 self.games[0].randomize(&mut self.rng, total_cells);
                 command.set(&CMD_RESET_RED, false).unwrap();
+                randomized = true;
             }
             if command.get(&CMD_RESET_GREEN).unwrap() {
                 self.games[1].randomize(&mut self.rng, total_cells);
                 command.set(&CMD_RESET_GREEN, false).unwrap();
+                randomized = true;
             }
             if command.get(&CMD_RESET_BLUE).unwrap() {
                 self.games[2].randomize(&mut self.rng, total_cells);
                 command.set(&CMD_RESET_BLUE, false).unwrap();
+                randomized = true;
             }
         }
 
         let mut next_game = LifeGame::new();
+        let mut cells_changed = randomized;
         for game in &mut self.games {
-            game.step(&mut next_game, width, height);
+            cells_changed |= game.step(&mut next_game, width, height);
             *game = next_game;
         }
 
         let params = ctx.parameters();
-        let r_bright = params.get(&PARAM_BRIGHTNESS_RED).unwrap();
-        let g_bright = params.get(&PARAM_BRIGHTNESS_GREEN).unwrap();
-        let b_bright = params.get(&PARAM_BRIGHTNESS_BLUE).unwrap();
+        let brightness = (
+            params.get(&PARAM_BRIGHTNESS_RED).unwrap(),
+            params.get(&PARAM_BRIGHTNESS_GREEN).unwrap(),
+            params.get(&PARAM_BRIGHTNESS_BLUE).unwrap(),
+        );
+
+        if !cells_changed && brightness == self.last_painted_brightness && self.has_painted {
+            return RenderResult::Unchanged;
+        }
 
         let fixtures = ctx.fixtures();
         let pixels = ctx.frame_mut().pixels_mut();
+        let mut canvas = MatrixCanvas::new(target_fixture_idx, target_matrix, fixtures, pixels);
 
         for row in 0..height {
             for col in 0..width {
                 let cell_idx = (row as usize) * (width as usize) + (col as usize);
 
                 let r = if self.games[0].get(cell_idx) {
-                    r_bright
+                    brightness.0
                 } else {
                     0
                 };
                 let g = if self.games[1].get(cell_idx) {
-                    g_bright
+                    brightness.1
                 } else {
                     0
                 };
                 let b = if self.games[2].get(cell_idx) {
-                    b_bright
+                    brightness.2
                 } else {
                     0
                 };
 
-                let Some(local_pixel_idx) =
-                    target_matrix.pixel_index(Point::new(col as i32, row as i32))
-                else {
-                    return RenderResult::Error;
-                };
-
-                let Some(global_pixel_idx) =
-                    fixtures.fixture_pixel_index::<4>(target_fixture_idx, local_pixel_idx)
-                else {
-                    return RenderResult::Error;
-                };
-
-                if global_pixel_idx >= pixels.len() {
-                    return RenderResult::Error;
-                }
-
-                pixels[global_pixel_idx] = RGB8::new(r, g, b);
+                canvas.set_pixel(Point::new(col as i32, row as i32), Rgb888::new(r, g, b));
             }
         }
+
+        self.last_painted_brightness = brightness;
+        self.has_painted = true;
 
         RenderResult::Changed
     }
