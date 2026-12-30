@@ -146,34 +146,6 @@ fn scale_colour(colour: RGB8, brightness: u8, intensity: u8) -> RGB8 {
     )
 }
 
-fn add_pixel(
-    target_fixture_idx: usize,
-    target_matrix: &Matrix2d,
-    fixtures: &Fixtures,
-    pixels: &mut [RGB8],
-    x: i32,
-    y: i32,
-    add: RGB8,
-) -> Result<(), ()> {
-    if add.r == 0 && add.g == 0 && add.b == 0 {
-        return Ok(());
-    }
-    if x < 0 || y < 0 || x >= *target_matrix.width() as i32 || y >= *target_matrix.height() as i32 {
-        return Ok(());
-    }
-    let local_idx = target_matrix.pixel_index(Point::new(x, y)).ok_or(())?;
-    let global_idx = fixtures
-        .fixture_pixel_index::<4>(target_fixture_idx, local_idx)
-        .ok_or(())?;
-    let slot = pixels.get_mut(global_idx).ok_or(())?;
-    *slot = RGB8::new(
-        slot.r.saturating_add(add.r),
-        slot.g.saturating_add(add.g),
-        slot.b.saturating_add(add.b),
-    );
-    Ok(())
-}
-
 struct MatrixNexus {
     pulses: [Pulse; MAX_PULSES],
     rng: SmallRng,
@@ -399,26 +371,11 @@ impl MatrixNexus {
             }
         }
 
-        // Fill target matrix with the background colour.
-        for row in 0..height {
-            for col in 0..width {
-                let Some(local_idx) = target_matrix.pixel_index(Point::new(col as i32, row as i32))
-                else {
-                    return RenderResult::Error;
-                };
-                let Some(global_idx) =
-                    fixtures.fixture_pixel_index::<4>(target_fixture_idx, local_idx)
-                else {
-                    return RenderResult::Error;
-                };
-                let Some(slot) = pixels.get_mut(global_idx) else {
-                    return RenderResult::Error;
-                };
-                *slot = bg_colour;
-            }
-        }
+        // Fill target matrix with the background colour, then draw active pulses
+        // additively over it. Both go through the canvas's precomputed pixel map.
+        let mut canvas = MatrixCanvas::new(target_fixture_idx, target_matrix, fixtures, pixels);
+        canvas.clear(Rgb888::new(bg_colour.r, bg_colour.g, bg_colour.b));
 
-        // Draw active pulses additively over the background.
         for pulse in &self.pulses {
             if !pulse.active {
                 continue;
@@ -432,19 +389,7 @@ impl MatrixNexus {
 
             // Leading head (full intensity).
             let head_rgb = scale_colour(base_colour, brightness, 255);
-            if add_pixel(
-                target_fixture_idx,
-                &target_matrix,
-                fixtures,
-                pixels,
-                head_x,
-                head_y,
-                head_rgb,
-            )
-            .is_err()
-            {
-                return RenderResult::Error;
-            }
+            canvas.blend_pixel(Point::new(head_x, head_y), head_rgb);
 
             // Fading trail behind the head, bounded by how far the pulse has travelled.
             let visible_trail = (trail_len as i32).min(steps);
@@ -455,19 +400,7 @@ impl MatrixNexus {
                 let numerator = ((trail_len as u32) + 1 - (d as u32)) * 192;
                 let intensity = (numerator / denominator) as u8;
                 let trail_rgb = scale_colour(base_colour, brightness, intensity);
-                if add_pixel(
-                    target_fixture_idx,
-                    &target_matrix,
-                    fixtures,
-                    pixels,
-                    tx,
-                    ty,
-                    trail_rgb,
-                )
-                .is_err()
-                {
-                    return RenderResult::Error;
-                }
+                canvas.blend_pixel(Point::new(tx, ty), trail_rgb);
             }
         }
 
