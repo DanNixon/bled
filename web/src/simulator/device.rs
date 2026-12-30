@@ -782,18 +782,12 @@ impl SimulatedDevice {
             let target_ms = time_ms.max(next_time);
             let result = effect.render(target_ms)?;
             if result == 1 {
-                // Read the frame exactly once and validate its length here.
-                // Asking `bled_frame_len` via `frame_size()` first and reading again afterwards would let a guest report two different lengths,
-                // and a second, smaller one would panic this host-side slice (which aborts the whole page on wasm32).
-                let frame = effect.read_frame_data()?;
-                if frame.len() != self.led_buffer_size {
-                    return Err(format!(
-                        "effect frame size ({} B) does not match the configured LED buffer size ({} B)",
-                        frame.len(),
-                        self.led_buffer_size
-                    ));
-                }
-                self.led_buffer[..self.led_buffer_size].copy_from_slice(&frame);
+                // Read the frame exactly once, straight into the LED buffer.
+                // `read_frame_into` queries the descriptor once and validates the guest's
+                // frame length against the destination before copying, so a guest reporting
+                // two different lengths cannot panic this host-side slice
+                // (which aborts the whole page on wasm32).
+                effect.read_frame_into(&mut self.led_buffer[..self.led_buffer_size])?;
                 self.frame_count += 1;
             } else if result == -1 {
                 return Err("effect returned RenderResult::Error".to_string());

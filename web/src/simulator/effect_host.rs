@@ -45,6 +45,17 @@ fn array_buffer_of(memory: &WebAssembly::Memory) -> Result<ArrayBuffer, String> 
 }
 
 fn read_guest_memory(memory: &WebAssembly::Memory, ptr: u32, len: u32) -> Result<Vec<u8>, String> {
+    let mut out = vec![0u8; len as usize];
+    read_guest_memory_into(memory, ptr, len, &mut out)?;
+    Ok(out)
+}
+
+fn read_guest_memory_into(
+    memory: &WebAssembly::Memory,
+    ptr: u32,
+    len: u32,
+    out: &mut [u8],
+) -> Result<(), String> {
     let buffer = array_buffer_of(memory)?;
     let end = ptr
         .checked_add(len)
@@ -52,7 +63,12 @@ fn read_guest_memory(memory: &WebAssembly::Memory, ptr: u32, len: u32) -> Result
     if end > buffer.byte_length() {
         return Err("effect buffer exceeds guest memory bounds".to_string());
     }
-    Ok(Uint8Array::new_with_byte_offset_and_length(&buffer, ptr, len).to_vec())
+    if out.len() < len as usize {
+        return Err("destination buffer is too small for the guest buffer".to_string());
+    }
+    Uint8Array::new_with_byte_offset_and_length(&buffer, ptr, len)
+        .copy_to(&mut out[..len as usize]);
+    Ok(())
 }
 
 fn write_guest_memory(memory: &WebAssembly::Memory, ptr: u32, data: &[u8]) -> Result<(), String> {
@@ -372,10 +388,37 @@ impl EffectInstance {
         }
     }
 
-    pub fn read_frame_data(&mut self) -> Result<Vec<u8>, String> {
-        let ptr_fn = self.fn_frame_ptr.clone();
-        let len_fn = self.fn_frame_len.clone();
-        self.read_buffer(&ptr_fn, &len_fn)
+    /// Reads the guest's frame buffer into `out`, requiring the guest's frame
+    /// length to match `out` exactly.
+    ///
+    /// The buffer descriptor is queried once and validated before any bytes are
+    /// copied, so a guest reporting two different lengths cannot corrupt `out`
+    /// (which would abort the whole page on wasm32).
+    /// Copies straight into the destination, avoiding an intermediate allocation
+    /// on the per-frame path.
+    pub fn read_frame_into(&mut self, out: &mut [u8]) -> Result<(), String> {
+        self.ensure_active()?;
+        let ptr = match call_i32_0(&self.fn_frame_ptr) {
+            Ok(ptr) => ptr as u32,
+            Err(error) => return self.fail(error),
+        };
+        let len = match call_i32_0(&self.fn_frame_len) {
+            Ok(len) if len >= 0 => len as u32,
+            Ok(len) => {
+                return self.fail(format!("effect returned a negative frame length ({len})"));
+            }
+            Err(error) => return self.fail(error),
+        };
+        if len as usize != out.len() {
+            return Err(format!(
+                "effect frame size ({len} B) does not match the destination buffer size ({} B)",
+                out.len()
+            ));
+        }
+        match read_guest_memory_into(&self.memory, ptr, len, out) {
+            Ok(()) => Ok(()),
+            Err(error) => self.fail(error),
+        }
     }
 
     pub fn read_command_data(&mut self) -> Result<Vec<u8>, String> {
@@ -405,7 +448,7 @@ impl EffectInstance {
     /// The timestamp, in milliseconds, the effect wants its next frame rendered at.
     pub fn next_frame_time(&mut self) -> Result<i32, String> {
         self.ensure_active()?;
-        match call_i32_0(&self.fn_next_frame_time.clone()) {
+        match call_i32_0(&self.fn_next_frame_time) {
             Ok(time_ms) if time_ms >= 0 => Ok(time_ms),
             Ok(time_ms) => self.fail(format!("invalid next_frame_time ({time_ms})")),
             Err(error) => self.fail(error),
@@ -413,10 +456,10 @@ impl EffectInstance {
     }
 
     /// Renders a frame at `time_ms`.
-    /// Returns `-1` (error), `0` (unchanged), or `1` (changed; the frame buffer should be read via [`Self::read_frame_data`]).
+    /// Returns `-1` (error), `0` (unchanged), or `1` (changed; the frame buffer should be read via [`Self::read_frame_into`]).
     pub fn render(&mut self, time_ms: i32) -> Result<i32, String> {
         self.ensure_active()?;
-        match call_i32_1(&self.fn_render.clone(), time_ms) {
+        match call_i32_1(&self.fn_render, time_ms) {
             Ok(result @ (-1..=1)) => Ok(result),
             Ok(result) => self.fail(format!("invalid render result ({result})")),
             Err(error) => self.fail(error),
