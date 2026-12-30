@@ -101,11 +101,19 @@ impl DrawTarget for MatrixCanvas<'_> {
     }
 
     fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
-        let width = *self.matrix.width() as i32;
-        let height = *self.matrix.height() as i32;
-        for y in 0..height {
-            for x in 0..width {
-                self.set_pixel(Point::new(x, y), color);
+        let rgb = RGB8::new(color.r(), color.g(), color.b());
+        let Some(total) =
+            (*self.matrix.width() as usize).checked_mul(*self.matrix.height() as usize)
+        else {
+            return Ok(());
+        };
+        // Walk local pixel indices directly: unlike `set_pixel`, clearing does not need
+        // to map coordinates through the matrix layout, only local index to frame offset.
+        for local_idx in 0..total {
+            if let Some(global_idx) = self.global_pixel_index(local_idx)
+                && let Some(slot) = self.pixels.get_mut(global_idx)
+            {
+                *slot = rgb;
             }
         }
         Ok(())
