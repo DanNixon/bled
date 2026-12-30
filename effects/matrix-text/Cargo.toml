@@ -22,5 +22,5 @@ embedded-graphics-core = { git = "https://github.com/DanNixon/embedded-graphics"
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = 2
 panic = "abort"
