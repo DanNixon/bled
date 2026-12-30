@@ -150,20 +150,15 @@ where
         return Err(());
     }
 
+    let mut canvas = MatrixCanvas::new(target_fixture_idx, target_matrix, fixtures, pixels);
+
     for row in 0..height {
         for col in 0..width {
             let r = reader.next_byte()?.ok_or(())?;
             let g = reader.next_byte()?.ok_or(())?;
             let b = reader.next_byte()?.ok_or(())?;
 
-            let local_pixel_idx = target_matrix
-                .pixel_index(Point::new(col as i32, row as i32))
-                .ok_or(())?;
-            let global_pixel_idx = fixtures
-                .fixture_pixel_index::<4>(target_fixture_idx, local_pixel_idx)
-                .ok_or(())?;
-            let slot = pixels.get_mut(global_pixel_idx).ok_or(())?;
-            *slot = RGB8::new(r, g, b);
+            canvas.set_pixel(Point::new(col as i32, row as i32), Rgb888::new(r, g, b));
         }
     }
 
@@ -209,6 +204,11 @@ impl Effect for MatrixImage {
     fn render(&mut self, ctx: &mut Context<'_>, timestamp_ms: u32) -> RenderResult {
         let mut parameters = [0u8; PARAMETER_LEN];
         parameters.copy_from_slice(ctx.parameters().as_bytes());
+        self.last_timestamp_ms = Some(timestamp_ms);
+
+        if self.has_rendered && parameters == self.last_parameters {
+            return RenderResult::Unchanged;
+        }
 
         let Ok(path) = TypedBuffer::new(&parameters).get(&PARAM_PATH) else {
             return RenderResult::Error;
