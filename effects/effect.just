@@ -16,6 +16,7 @@ fmt:
 
 clippy:
     cargo clippy --target wasm32-unknown-unknown -- -D warnings
+    cargo clippy --tests -- -D warnings
 
 check: clippy test
     cargo fmt --check

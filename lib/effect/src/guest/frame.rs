@@ -31,3 +31,29 @@ impl<'a> Frame<'a> {
         bytemuck::cast_slice_mut(self.data)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixel_views_alias_the_byte_buffer() {
+        let mut data = [0u8; 6];
+        let mut frame = Frame::new(&mut data);
+        assert_eq!(frame.as_bytes(), &[0, 0, 0, 0, 0, 0]);
+        assert_eq!(frame.pixels().len(), 2);
+
+        frame.pixels_mut()[1] = RGB8::new(0x11, 0x22, 0x33);
+        assert_eq!(frame.as_bytes(), &[0, 0, 0, 0x11, 0x22, 0x33]);
+
+        frame.as_bytes_mut()[0] = 0xFF;
+        assert_eq!(frame.pixels()[0].r, 0xFF);
+    }
+
+    #[test]
+    #[should_panic]
+    fn rejects_buffers_that_are_not_a_multiple_of_three_bytes() {
+        let mut data = [0u8; 4];
+        let _frame = Frame::new(&mut data);
+    }
+}

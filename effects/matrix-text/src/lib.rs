@@ -276,3 +276,249 @@ impl MatrixText {
         RenderResult::Changed
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::fmt::Write;
+
+    const WIDTH: u32 = 48;
+    const HEIGHT: u32 = 16;
+    const PIXEL_COUNT: usize = (WIDTH * HEIGHT) as usize;
+
+    const WHITE: RGB8 = RGB8::new(255, 255, 255);
+    const RED: RGB8 = RGB8::new(255, 0, 0);
+    const BLACK: RGB8 = RGB8::new(0, 0, 0);
+
+    struct SliceWriter<'a> {
+        buf: &'a mut [u8],
+        pos: usize,
+    }
+
+    impl core::fmt::Write for SliceWriter<'_> {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            let bytes = s.as_bytes();
+            self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
+            self.pos += bytes.len();
+            Ok(())
+        }
+    }
+
+    fn matrix_fixtures() -> Fixtures {
+        let mut buf = [0u8; 512];
+        let pos = {
+            let mut writer = SliceWriter {
+                buf: &mut buf,
+                pos: 0,
+            };
+            write!(
+                writer,
+                r#"[{{"name":"matrix","layout":{{"matrix2d":{{"width":{WIDTH},"height":{HEIGHT},"origin":"TopLeft","layout":"RowMajor","wiring_order":"Linear"}}}},"spans":[{{"name":"panel","channel":0,"start":0,"length":{PIXEL_COUNT}}}]}}]"#
+            )
+            .unwrap();
+            writer.pos
+        };
+        bled_effect::bled_core::io::decode_json(&buf[..pos]).unwrap()
+    }
+
+    fn params_with(text: &str, speed: u8, step: u8, text_colour: RGB8) -> [u8; PARAMETER_LEN] {
+        let mut raw = [0u8; PARAMETER_LEN];
+        let mut params = TypedBufferMut::new(&mut raw);
+        params.set(&PARAM_FONT, FontChoice::HelvR08).unwrap();
+        params.set(&PARAM_SCROLL_SPEED, speed).unwrap();
+        params.set(&PARAM_SCROLL_STEP, step).unwrap();
+        params.set(&PARAM_TEXT_COLOUR, text_colour).unwrap();
+        params.set(&PARAM_BG_COLOUR, BLACK).unwrap();
+        params.set(&PARAM_TEXT, text).unwrap();
+        raw
+    }
+
+    fn make_effect(params: &[u8; PARAMETER_LEN]) -> MatrixText {
+        MatrixText {
+            last_parameters: *params,
+            has_rendered: false,
+            scroll_pos: 0,
+            last_timestamp_ms: None,
+            cached_text_width: 0,
+        }
+    }
+
+    #[test]
+    fn static_text_is_painted_once_and_then_left_unchanged() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("Hi", 0, 1, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [BLACK; PIXEL_COUNT];
+
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &params, 0),
+            RenderResult::Changed
+        );
+        assert!(pixels.contains(&WHITE));
+        assert!(pixels.contains(&BLACK));
+
+        // Nothing changed: a static frame is not redrawn.
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &params, 100),
+            RenderResult::Unchanged
+        );
+    }
+
+    #[test]
+    fn a_parameter_change_forces_a_repaint() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("Hi", 0, 1, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [BLACK; PIXEL_COUNT];
+
+        effect.render_with(&fixtures, &mut pixels, &params, 0);
+
+        let recoloured = params_with("Hi", 0, 1, RED);
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &recoloured, 100),
+            RenderResult::Changed
+        );
+        // The whole frame is repainted, so no stale white pixels remain.
+        assert!(pixels.contains(&RED));
+        assert!(!pixels.contains(&WHITE));
+    }
+
+    #[test]
+    fn empty_text_fills_only_the_background() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("", 10, 1, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [WHITE; PIXEL_COUNT];
+
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &params, 0),
+            RenderResult::Changed
+        );
+        assert!(pixels.iter().all(|&pixel| pixel == BLACK));
+        assert_eq!(effect.cached_text_width, 0);
+    }
+
+    #[test]
+    fn scrolling_advances_by_the_step_each_frame() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("Hello, BLED!", 10, 2, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [BLACK; PIXEL_COUNT];
+
+        // The first frame anchors the text off-screen and does not advance.
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &params, 0),
+            RenderResult::Changed
+        );
+        assert_eq!(effect.scroll_pos, 0);
+
+        // Every later frame advances the scroll position by the step,
+        // and scrolling frames are always redrawn.
+        for frame in 1..=5 {
+            assert_eq!(
+                effect.render_with(&fixtures, &mut pixels, &params, frame * 100),
+                RenderResult::Changed
+            );
+            assert_eq!(effect.scroll_pos, 2 * frame);
+        }
+    }
+
+    #[test]
+    fn scrolled_text_becomes_visible_as_it_enters_the_matrix() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("Hello, BLED!", 10, 1, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [BLACK; PIXEL_COUNT];
+
+        effect.render_with(&fixtures, &mut pixels, &params, 0);
+
+        // The text is drawn at `width - scroll_pos`, so it is fully on the
+        // matrix once the scroll position has covered the matrix width.
+        let mut visible = false;
+        for frame in 1..=(WIDTH + 1) {
+            effect.render_with(&fixtures, &mut pixels, &params, frame * 100);
+            if pixels.contains(&WHITE) {
+                visible = true;
+                break;
+            }
+        }
+        assert!(visible, "scrolled text should enter the matrix");
+    }
+
+    #[test]
+    fn a_zero_scroll_step_makes_scrolling_text_static() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("Hi", 10, 0, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [BLACK; PIXEL_COUNT];
+
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &params, 0),
+            RenderResult::Changed
+        );
+        // With no step the text never moves, so repeated frames are unchanged.
+        assert_eq!(effect.scroll_pos, 0);
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &params, 100),
+            RenderResult::Unchanged
+        );
+    }
+
+    #[test]
+    fn changing_text_or_font_resets_scroll_and_wraps_at_cycle_end() {
+        let fixtures = matrix_fixtures();
+        let params = params_with("Hello, BLED!", 10, 4, WHITE);
+        let mut effect = make_effect(&params);
+        let mut pixels = [BLACK; PIXEL_COUNT];
+
+        effect.render_with(&fixtures, &mut pixels, &params, 0);
+        effect.render_with(&fixtures, &mut pixels, &params, 100);
+        assert_eq!(effect.scroll_pos, 4);
+        let initial_width = effect.cached_text_width;
+        assert!(initial_width > 0);
+
+        // Changing the text resets scroll_pos to 0 and recomputes cached_text_width.
+        let shorter = params_with("!", 10, 1, WHITE);
+        assert_eq!(
+            effect.render_with(&fixtures, &mut pixels, &shorter, 200),
+            RenderResult::Changed
+        );
+        assert_eq!(effect.scroll_pos, 0);
+        assert!(effect.cached_text_width < initial_width);
+
+        // Advancing exactly `WIDTH + cached_text_width` steps wraps scroll_pos back to 0.
+        let cycle_len = WIDTH + effect.cached_text_width;
+        for step in 1..=cycle_len {
+            effect.render_with(&fixtures, &mut pixels, &shorter, 200 + step * 10);
+        }
+        assert_eq!(effect.scroll_pos, 0);
+    }
+
+    #[test]
+    fn new_sets_defaults_and_next_frame_time_computes_scroll_interval() {
+        let fixtures = matrix_fixtures();
+        let mut frame = [0u8; PIXEL_COUNT * 3];
+        let mut command = [];
+        let mut params = [0u8; PARAMETER_LEN];
+
+        let mut ctx = Context::new(&fixtures, &mut frame, &mut command, &mut params);
+        let mut effect = MatrixText::new(&mut ctx).unwrap();
+        assert_eq!(
+            ctx.parameters().get_utf8_lossy(&PARAM_TEXT).unwrap(),
+            DEFAULT_TEXT
+        );
+        assert_eq!(effect.next_frame_time(&ctx), 0);
+
+        // Default speed = 10 px/s, step = 1 px -> 100 ms interval.
+        assert_eq!(effect.render(&mut ctx, 50), RenderResult::Changed);
+        assert_eq!(effect.next_frame_time(&ctx), 150);
+
+        // Speed = 3 px/s, step = 1 px -> rounded to ((1000 + 1) / 3) = 333 ms.
+        ctx.parameters_mut().set(&PARAM_SCROLL_SPEED, 3).unwrap();
+        assert_eq!(effect.next_frame_time(&ctx), 50 + 333);
+
+        // Static text falls back to STATIC_POLL_INTERVAL_MS.
+        ctx.parameters_mut().set(&PARAM_SCROLL_SPEED, 0).unwrap();
+        assert_eq!(effect.next_frame_time(&ctx), 50 + STATIC_POLL_INTERVAL_MS);
+    }
+}
