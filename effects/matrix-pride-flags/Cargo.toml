@@ -16,5 +16,5 @@ bled-effect = { path = "../../lib/effect" }
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = 2
 panic = "abort"

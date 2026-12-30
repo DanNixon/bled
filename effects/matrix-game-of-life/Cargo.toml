@@ -17,5 +17,5 @@ rand = { version = "0.9", default-features = false, features = ["small_rng"] }
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = 2
 panic = "abort"
