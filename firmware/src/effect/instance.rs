@@ -308,15 +308,32 @@ impl EffectInstance {
         // Initialise the effect
         info!("initializing effect");
         let init_result = call_guest(&mut effect.store, &mut effect.active, &effect.init, ())?;
-        let init_result = InitResult::try_from(init_result)
-            .map_err(|_| EffectError::InvalidInitResult(init_result))?;
-        if init_result != InitResult::Success {
-            effect.active = false;
-            return Err(EffectError::InitializationFailed(init_result));
-        }
+        effect.check_init_result(init_result)?;
 
         info!("effect ready");
         Ok(effect)
+    }
+
+    /// Reinitialises the effect in place, without recompiling or reinstantiating the module.
+    ///
+    /// The guest's linear memory and host state persist; `bled_init` is expected to reset
+    /// the effect's internal state. The fixture configuration is unchanged.
+    pub fn reinit(&mut self) -> Result<(), EffectError> {
+        let init_result = call_guest(&mut self.store, &mut self.active, &self.init, ())?;
+        self.check_init_result(init_result)
+    }
+
+    /// Validates the result of a `bled_init` call, marking the instance inactive on failure.
+    fn check_init_result(&mut self, init_result: i32) -> Result<(), EffectError> {
+        let Ok(init_result) = InitResult::try_from(init_result) else {
+            self.active = false;
+            return Err(EffectError::InvalidInitResult(init_result));
+        };
+        if init_result != InitResult::Success {
+            self.active = false;
+            return Err(EffectError::InitializationFailed(init_result));
+        }
+        Ok(())
     }
 
     /// Returns the raw Postcard bytes from the `bled.manifest` custom section.

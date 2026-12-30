@@ -65,6 +65,7 @@ A playlist is a list of effects and presets with optional durations and advance 
 The default playlist at `/playlist.json` starts automatically at boot.
 Other playlists can be loaded by path from the **Playlist** panel in the web UI, or directly from the file browser in the **SD card** panel using the **Load playlist** action button.
 If a playlist entry fails to load, it is removed and the playlist advances; when the playlist becomes empty, the effect is unloaded.
+If an entry uses the same Wasm module as the currently loaded effect, the firmware keeps the module loaded and reinitialises it in place instead of reloading and recompiling it, so transitions between presets of one effect are fast.
 The file format is documented in [Playlists](./configuration-files.md#playlists).
 
 ## Effect catalog
