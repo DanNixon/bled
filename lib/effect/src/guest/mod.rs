@@ -62,5 +62,5 @@ pub mod prelude {
             abi::{FILE_CHUNK_SIZE, export::RenderResult, import::FileError},
         },
     };
-    pub use embedded_graphics::pixelcolor::Rgb888;
+    pub use embedded_graphics::{draw_target::DrawTarget, pixelcolor::Rgb888};
 }
