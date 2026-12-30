@@ -56,15 +56,29 @@ impl<'a> MatrixCanvas<'a> {
 
     /// Set the colour of the pixel at `point`, ignoring out-of-bounds coordinates.
     pub fn set_pixel(&mut self, point: Point, color: Rgb888) {
-        let Some(local_idx) = self.matrix.pixel_index(point) else {
-            return;
-        };
-        let Some(global_idx) = self.global_pixel_index(local_idx) else {
-            return;
-        };
-        if let Some(slot) = self.pixels.get_mut(global_idx) {
+        if let Some(slot) = self.pixel_slot(point) {
             *slot = RGB8::new(color.r(), color.g(), color.b());
         }
+    }
+
+    /// Additively blend `add` into the pixel at `point`, saturating each channel,
+    /// ignoring out-of-bounds coordinates.
+    pub fn blend_pixel(&mut self, point: Point, add: RGB8) {
+        if let Some(slot) = self.pixel_slot(point) {
+            *slot = RGB8::new(
+                slot.r.saturating_add(add.r),
+                slot.g.saturating_add(add.g),
+                slot.b.saturating_add(add.b),
+            );
+        }
+    }
+
+    /// Resolves `point` to its mutable frame-buffer slot, or `None` when the
+    /// coordinate is outside the matrix or its pixels are not mapped into the frame.
+    fn pixel_slot(&mut self, point: Point) -> Option<&mut RGB8> {
+        let local_idx = self.matrix.pixel_index(point)?;
+        let global_idx = self.global_pixel_index(local_idx)?;
+        self.pixels.get_mut(global_idx)
     }
 
     /// Resolves a pixel index local to the fixture into the frame's global pixel buffer index.
@@ -208,6 +222,33 @@ mod tests {
                 RGB8::new(7, 8, 9),
                 RGB8::new(7, 8, 9),
                 RGB8::new(7, 8, 9),
+            ]
+        );
+    }
+
+    #[test]
+    fn blends_pixels_additively_with_saturation_and_clipping() {
+        let (fixtures, matrix) = fixtures_with_matrix();
+        let mut pixels = [RGB8::new(0, 0, 0); 6];
+        let mut canvas = MatrixCanvas::new(1, matrix, &fixtures, &mut pixels);
+
+        // Fixture 1's panel starts at pixel 2 and is 2x2.
+        canvas.blend_pixel(Point::new(0, 0), RGB8::new(100, 200, 250));
+        canvas.blend_pixel(Point::new(0, 0), RGB8::new(100, 100, 100));
+        canvas.blend_pixel(Point::new(1, 1), RGB8::new(200, 0, 0));
+        // Out-of-bounds coordinates are ignored.
+        canvas.blend_pixel(Point::new(-1, 0), RGB8::new(255, 255, 255));
+        canvas.blend_pixel(Point::new(2, 0), RGB8::new(255, 255, 255));
+
+        assert_eq!(
+            pixels,
+            [
+                RGB8::new(0, 0, 0),
+                RGB8::new(0, 0, 0),
+                RGB8::new(200, 255, 255),
+                RGB8::new(0, 0, 0),
+                RGB8::new(0, 0, 0),
+                RGB8::new(200, 0, 0),
             ]
         );
     }
