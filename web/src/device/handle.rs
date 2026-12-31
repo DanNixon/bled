@@ -15,6 +15,7 @@ use bled_core::{
     PathString, RGB8,
     api::{ActivePlaylistInfo, DeviceInfo, DirEntry, DirEntryType, EffectStatus},
     effect::{EffectManifest, EffectPlaylist, EffectPlaylistEntry},
+    power_management::BatteryStatusResponse,
 };
 use std::{future::Future, ops::Range, pin::Pin};
 
@@ -114,6 +115,10 @@ impl RpcDevice {
         let info = self.rpc.read_device_info().await?;
         self.name = Some(info.name().to_string());
         Ok(info)
+    }
+
+    pub async fn read_battery_status(&mut self) -> Result<BatteryStatusResponse, RpcError> {
+        self.rpc.read_battery_status().await
     }
 
     pub async fn reboot(&mut self) -> Result<(), RpcError> {
@@ -455,6 +460,16 @@ impl Device {
                 .await
                 .map_err(|error| error.to_string()),
             Self::Simulated(device) => device.read_device_info().await,
+        }
+    }
+
+    pub async fn read_battery_status(&mut self) -> Result<BatteryStatusResponse, String> {
+        match self {
+            Self::Rpc(device) => device
+                .read_battery_status()
+                .await
+                .map_err(|error| error.to_string()),
+            Self::Simulated(device) => device.read_battery_status().await,
         }
     }
 

@@ -5,7 +5,7 @@
 //! emulated serial over BLE stream or USB CDC ACM transport.
 
 use crate::{
-    effect, leds, playlist,
+    effect, leds, playlist, power_management,
     sdcard::{FsError, OpenOptions, SdCardStorage},
 };
 use bled_core::{
@@ -55,6 +55,9 @@ pub(crate) async fn serve<T: Transport>(transport: T, sd: &SdCardStorage) {
 async fn handle_request(sd: &SdCardStorage, request: Request) -> Response {
     match request {
         Request::GetDeviceInfo => Response::DeviceInfo(crate::device_info()),
+        Request::GetBatteryStatus => {
+            Response::BatteryStatus(power_management::battery_status().await)
+        }
         Request::Reboot => {
             crate::status::reset();
             Response::Ok

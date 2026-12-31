@@ -15,6 +15,7 @@ use bled_core::{
         EffectStatus, MAX_PATH_LEN,
     },
     effect::{EffectManifest, EffectPlaylist, EffectPlaylistEntry},
+    power_management::BatteryStatusResponse,
 };
 use rand::RngCore;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
@@ -171,6 +172,11 @@ impl SimulatedDevice {
     pub async fn reboot(&mut self) -> Result<(), String> {
         self.load_config(true).await;
         Ok(())
+    }
+
+    /// The simulator does not model a battery monitor.
+    pub async fn read_battery_status(&mut self) -> Result<BatteryStatusResponse, String> {
+        Ok(BatteryStatusResponse::NotSupported)
     }
 
     pub async fn load_config(&mut self, reload_on_device: bool) {

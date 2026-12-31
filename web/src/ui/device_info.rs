@@ -1,12 +1,16 @@
-//! Device info panel: firmware/API versions, boot reason, uptime, and device actions (refresh, reload fixtures, reboot).
+//! Device info panel: firmware/API versions, boot reason, uptime, battery status, and device actions (refresh, reload fixtures, reboot).
 
 use crate::{device::registry::DeviceEntry, format, ui::modal::ConfirmModal};
-use bled_core::api::DeviceInfo;
+use bled_core::{
+    api::DeviceInfo,
+    power_management::{BatteryState, BatteryStatusResponse},
+};
 use leptos::prelude::*;
 
 #[component]
 pub fn DeviceInfoPanel(entry: DeviceEntry) -> impl IntoView {
     let info = RwSignal::new_local(None::<DeviceInfo>);
+    let battery = RwSignal::new_local(None::<BatteryStatusResponse>);
     let error = RwSignal::new_local(None::<String>);
     let busy = RwSignal::new(false);
     let show_reboot_confirm = RwSignal::new(false);
@@ -33,6 +37,11 @@ pub fn DeviceInfoPanel(entry: DeviceEntry) -> impl IntoView {
                     error.set(None);
                 }
                 Err(message) => error.set(Some(message)),
+            }
+            // Battery status is optional: devices without a battery monitor,
+            // or with no reading yet, report why rather than failing the panel.
+            if let Ok(response) = device.read_battery_status().await {
+                battery.set(Some(response));
             }
             busy.set(false);
         });
@@ -114,6 +123,30 @@ pub fn DeviceInfoPanel(entry: DeviceEntry) -> impl IntoView {
                 })/>
                 <InfoBox label="Uptime" value=Signal::derive(move || {
                     info.get().map(|i| format::uptime(*i.uptime_ms())).unwrap_or_else(|| "—".to_string())
+                })/>
+                <InfoBox label="Battery State" value=Signal::derive(move || {
+                    battery.get().map(|b| match b {
+                        BatteryStatusResponse::Ok(status) => match status.state() {
+                            BatteryState::NotPresent => "Not present",
+                            BatteryState::Charging => "Charging",
+                            BatteryState::Full => "Full",
+                            BatteryState::Discharging => "Discharging",
+                        }.to_string(),
+                        BatteryStatusResponse::Unknown => "Unknown".to_string(),
+                        BatteryStatusResponse::NotSupported => "Not supported".to_string(),
+                    }).unwrap_or_else(|| "—".to_string())
+                })/>
+                <InfoBox label="Battery Charge" value=Signal::derive(move || {
+                    battery.get().map(|b| match b {
+                        BatteryStatusResponse::Ok(status) => format::percent(*status.state_of_charge().as_ref()),
+                        _ => "—".to_string(),
+                    }).unwrap_or_else(|| "—".to_string())
+                })/>
+                <InfoBox label="Battery Voltage" value=Signal::derive(move || {
+                    battery.get().map(|b| match b {
+                        BatteryStatusResponse::Ok(status) => format::volts(*status.voltage().as_ref()),
+                        _ => "—".to_string(),
+                    }).unwrap_or_else(|| "—".to_string())
                 })/>
                 <InfoBox label="Output Channels" value=Signal::derive(move || {
                     info.get().map(|i| i.channel_count().to_string()).unwrap_or_else(|| "—".to_string())

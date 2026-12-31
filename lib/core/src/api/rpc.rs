@@ -11,7 +11,7 @@
 //! [`teeny-rpc`]: https://docs.rs/teeny-rpc
 
 use super::{ActivePlaylistInfo, DeviceInfo, DirEntry, LedBufferInformation};
-use crate::PathString;
+use crate::{PathString, power_management::BatteryStatusResponse};
 use core::time::Duration;
 use getset::Getters;
 use heapless::Vec;
@@ -46,6 +46,9 @@ pub type Chunk = Vec<u8, MAX_CHUNK_SIZE>;
 pub enum Request {
     /// Fetch device information.
     GetDeviceInfo,
+
+    /// Fetch battery status.
+    GetBatteryStatus,
 
     /// Reboot the device.
     Reboot,
@@ -145,10 +148,11 @@ pub enum Request {
 
 /// RPC response.
 #[allow(clippy::large_enum_variant)] // Inline fixed-capacity chunks keep the no-alloc API simple.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum Response {
     DeviceInfo(DeviceInfo),
+    BatteryStatus(BatteryStatusResponse),
     Ok,
     Size(u64),
     Data(Chunk),
@@ -242,7 +246,11 @@ pub enum ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DeviceName, api::BootReason};
+    use crate::{
+        DeviceName,
+        api::BootReason,
+        power_management::{BatteryState, BatteryStateOfCharge, BatteryStatus, BatteryVoltage},
+    };
     use heapless::String;
 
     fn round_trip_request(request: &Request) {
@@ -267,6 +275,7 @@ mod tests {
     fn simple_requests_round_trip() {
         for request in [
             Request::GetDeviceInfo,
+            Request::GetBatteryStatus,
             Request::Reboot,
             Request::FixturesStat,
             Request::FixturesReload,
@@ -357,6 +366,13 @@ mod tests {
             42_000,
             16 * 1024,
             4,
+        )));
+        round_trip_response(&Response::BatteryStatus(BatteryStatusResponse::Ok(
+            BatteryStatus::new(
+                BatteryState::Charging,
+                BatteryStateOfCharge::try_new(0.75).unwrap(),
+                BatteryVoltage::try_new(3.92).unwrap(),
+            ),
         )));
         round_trip_response(&Response::Ok);
         round_trip_response(&Response::Size(65536));
