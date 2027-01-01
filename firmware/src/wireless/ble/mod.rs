@@ -1,5 +1,6 @@
 mod advertise;
 mod bonds;
+mod csprng;
 mod serial;
 
 use super::BtController;

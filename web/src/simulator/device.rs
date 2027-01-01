@@ -16,7 +16,7 @@ use bled_core::{
     },
     effect::{EffectManifest, EffectPlaylist, EffectPlaylistEntry},
 };
-use rand::RngCore;
+use rand::TryRng;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 const LED_MEMORY: usize = 16 * 1024;
@@ -27,23 +27,24 @@ const BYTES_PER_PIXEL: usize = 3;
 /// good enough for picking a random playlist entry, with no cryptographic or OS-entropy requirements.
 struct JsRng;
 
-impl RngCore for JsRng {
-    fn next_u32(&mut self) -> u32 {
-        (js_sys::Math::random() * f64::from(u32::MAX)) as u32
+impl TryRng for JsRng {
+    type Error = core::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        Ok((js_sys::Math::random() * f64::from(u32::MAX)) as u32)
     }
 
-    fn next_u64(&mut self) -> u64 {
-        (u64::from(self.next_u32()) << 32) | u64::from(self.next_u32())
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        let hi = self.try_next_u32()?;
+        let lo = self.try_next_u32()?;
+        Ok((u64::from(hi) << 32) | u64::from(lo))
     }
 
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
         for chunk in dest.chunks_mut(4) {
-            chunk.copy_from_slice(&self.next_u32().to_le_bytes()[..chunk.len()]);
+            let bytes = self.try_next_u32()?.to_le_bytes();
+            chunk.copy_from_slice(&bytes[..chunk.len()]);
         }
-    }
-
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
-        self.fill_bytes(dest);
         Ok(())
     }
 }

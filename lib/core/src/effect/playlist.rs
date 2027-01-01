@@ -3,6 +3,7 @@ use core::{ops::Deref, time::Duration};
 use getset::Getters;
 use heapless::Vec;
 use rand::Rng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
 /// Maximum number of entries in an effect playlist.
@@ -115,7 +116,7 @@ impl NextPlaylistEntryAction {
                 let next = (current_i + offset as isize).rem_euclid(len_i);
                 Some(next as usize)
             }
-            Self::Random => Some(rng.gen_range(0..len)),
+            Self::Random => Some(rng.random_range(0..len)),
         }
     }
 
@@ -150,7 +151,7 @@ impl NextPlaylistEntryAction {
                 let next = (base_i + adjusted_offset).rem_euclid(len_i);
                 Some(next as usize)
             }
-            Self::Random => Some(rng.gen_range(0..remaining_len)),
+            Self::Random => Some(rng.random_range(0..remaining_len)),
         }
     }
 }
@@ -185,6 +186,26 @@ mod optional_duration_ms {
 
 #[cfg(test)]
 mod tests {
+    use core::convert::Infallible;
+
+    struct StepRng;
+
+    impl rand::TryRng for StepRng {
+        type Error = Infallible;
+
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+            Ok(0)
+        }
+
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+            Ok(0)
+        }
+
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
+            dest.fill(0);
+            Ok(())
+        }
+    }
     use super::*;
 
     #[test]
@@ -295,7 +316,7 @@ mod tests {
 
     #[test]
     fn shift_wraps_around() {
-        let mut rng = rand::rngs::mock::StepRng::new(0, 0);
+        let mut rng = StepRng;
         let shift_next = NextPlaylistEntryAction::Shift(1);
         assert_eq!(shift_next.resolve_index(0, 3, &mut rng), Some(1));
         assert_eq!(shift_next.resolve_index(2, 3, &mut rng), Some(0));
@@ -312,7 +333,7 @@ mod tests {
 
     #[test]
     fn shift_after_removal_resolves_expected_entry() {
-        let mut rng = rand::rngs::mock::StepRng::new(0, 0);
+        let mut rng = StepRng;
         // Playlist [A, B, C] (len 3). Remove A at index 0 -> [B, C] (len 2).
         // Shift(1) should advance to B (now at index 0).
         let shift_next = NextPlaylistEntryAction::Shift(1);

@@ -13,7 +13,7 @@ use embassy_time::Delay;
 use embassy_usb::class::msc::device::BlockDevice as MscBlockDevice;
 use embedded_hal_bus::spi::ExclusiveDevice;
 use embedded_sdmmc::{Block, BlockCount, BlockDevice as _, BlockIdx, SdCard as SpiSdCard};
-use exfat_embedded::{BlockDevice as FormatBlockDevice, Scratch};
+use exfat_embedded::{AsyncBlockDevice as FormatBlockDevice, Scratch};
 use exfat_slim::blocking::BlockDevice;
 use mbr_nostd::{MasterBootRecord, PartitionTable};
 
@@ -153,14 +153,20 @@ impl SdBlockDevice {
         self.ensure_init().map_err(FormatError::Device)?;
 
         let mut scratch = [0u8; 512];
-        let result = exfat_embedded::format_exfat(self, &mut Scratch::new(&mut scratch))
+        let result = match exfat_embedded::format_exfat(self, &mut Scratch::new(&mut scratch))
+            .await
             .map_err(|error| match error {
                 exfat_embedded::Error::Device(error) => FormatError::Device(error),
                 _ => FormatError::Formatter,
-            })
+            }) {
+            Ok(()) =>
             // exfat-embedded does not write a volume label directory entry, but
             // exfat-slim refuses to mount volumes without one, so add it ourselves.
-            .and_then(|()| write_volume_label(self, "BLED"));
+            {
+                write_volume_label(self, "BLED").await
+            }
+            Err(error) => Err(error),
+        };
 
         // The partition layout may have changed; re-detect it on next access.
         self.partition_offset = None;
@@ -292,7 +298,7 @@ impl FormatBlockDevice for SdBlockDevice {
         u64::from(self.block_count.unwrap().0)
     }
 
-    fn read_sector(&mut self, lba: u64, out: &mut [u8]) -> Result<(), Self::Error> {
+    async fn read_sector(&mut self, lba: u64, out: &mut [u8]) -> Result<(), Self::Error> {
         self.ensure_init()?;
 
         let mut block = Block::new();
@@ -303,7 +309,7 @@ impl FormatBlockDevice for SdBlockDevice {
         Ok(())
     }
 
-    fn write_sector(&mut self, lba: u64, data: &[u8]) -> Result<(), Self::Error> {
+    async fn write_sector(&mut self, lba: u64, data: &[u8]) -> Result<(), Self::Error> {
         self.ensure_init()?;
 
         let mut block = Block::new();
@@ -314,7 +320,7 @@ impl FormatBlockDevice for SdBlockDevice {
         Ok(())
     }
 
-    fn flush(&mut self) -> Result<(), Self::Error> {
+    async fn flush(&mut self) -> Result<(), Self::Error> {
         Ok(())
     }
 }
@@ -327,7 +333,7 @@ impl FormatBlockDevice for SdBlockDevice {
 /// table (0x82) entries. The Volume Label entry is optional per the exFAT
 /// specification (section 7.3: "the valid number of Volume Label directory
 /// entries ranges from 0 to 1"), but exfat-slim requires one to mount.
-fn write_volume_label(device: &mut SdBlockDevice, label: &str) -> Result<(), FormatError> {
+async fn write_volume_label(device: &mut SdBlockDevice, label: &str) -> Result<(), FormatError> {
     // exfat-embedded always places the partition (and thus the boot sector) at LBA 1
     const PARTITION_LBA: u64 = 1;
     const ENTRY_LEN: usize = 32;
@@ -335,6 +341,7 @@ fn write_volume_label(device: &mut SdBlockDevice, label: &str) -> Result<(), For
     let mut sector = [0u8; 512];
     device
         .read_sector(PARTITION_LBA, &mut sector)
+        .await
         .map_err(FormatError::Device)?;
 
     // boot sector field offsets per exFAT specification, table 4
@@ -353,6 +360,7 @@ fn write_volume_label(device: &mut SdBlockDevice, label: &str) -> Result<(), For
 
     device
         .read_sector(root_dir_lba, &mut sector)
+        .await
         .map_err(FormatError::Device)?;
 
     // find the first free slot: end-of-directory (0x00) or unused (0x01..=0x7f) entry
@@ -378,5 +386,6 @@ fn write_volume_label(device: &mut SdBlockDevice, label: &str) -> Result<(), For
 
     device
         .write_sector(root_dir_lba, &sector)
+        .await
         .map_err(FormatError::Device)
 }
