@@ -51,6 +51,8 @@ _wireless = [
     "dep:bt-hci",
     "dep:cyw43",
     "dep:cyw43-pio",
+    "dep:embassy-crypto",
+    "dep:embassy-crypto-rustcrypto",
     "dep:heapless",
     "dep:trouble-host",
 ]
@@ -77,6 +79,12 @@ cyw43 = { version = "0.7.0", features = ["defmt", "firmware-logs", "bluetooth"],
 cyw43-pio = { version = "0.10.0", features = ["defmt"], optional = true }
 defmt = "1.0.1"
 defmt-rtt = "1.0.0"
+embassy-crypto = { git = "https://github.com/embassy-rs/embassy.git", rev = "bd35bd7a7d19147c8bcae9c2eda99b25e597294c", optional = true }
+embassy-crypto-rustcrypto = { git = "https://github.com/embassy-rs/embassy.git", rev = "bd35bd7a7d19147c8bcae9c2eda99b25e597294c", features = [
+    "embassy-crypto-aes128-ecb",
+    "embassy-crypto-aes128-cmac",
+    "embassy-crypto-p256-ecdh",
+], optional = true }
 embassy-executor = { version = "0.10.0", features = ["defmt"] }
 embassy-futures = "0.1.2"
 embassy-rp = { version = "0.10.0", features = ["defmt", "unstable-pac", "time-driver", "critical-section-impl", "rp235xa", "executor-thread"] }
