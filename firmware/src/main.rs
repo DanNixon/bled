@@ -20,10 +20,15 @@ mod usb;
 #[cfg(feature = "_wireless")]
 mod wireless;
 
-use crate::boards::*;
-use crate::sdcard::{SdBlockDevice, SdCardStorage};
-use bled_core::api::{BootReason, DeviceInfo};
-use bled_core::config::ButtonId;
+use crate::{
+    boards::*,
+    sdcard::{SdBlockDevice, SdCardStorage},
+    status::{StatusLedPattern, set_status_led_pattern},
+};
+use bled_core::{
+    api::{BootReason, DeviceInfo},
+    config::ButtonId,
+};
 use defmt::{error, info, unwrap};
 use defmt_rtt as _;
 use embassy_executor::Spawner;
@@ -66,11 +71,13 @@ async fn main(spawner: Spawner) {
     };
 
     #[cfg(feature = "_status_light_cyw43_gpio0")]
-    let mut status_led = status_led::StatusLed::new(control);
+    let status_led = status_led::StatusLed::new(control);
     #[cfg(feature = "_status_light_gpio25")]
-    let mut status_led = status_led::StatusLed::new(p.PIN_25);
+    let status_led = status_led::StatusLed::new(p.PIN_25);
     #[cfg(all(feature = "_wireless", not(feature = "_status_light_cyw43_gpio0")))]
     let _ = control;
+
+    spawner.spawn(unwrap!(status::task(status_led, p.WATCHDOG)));
 
     let mut button_events = buttons::button_events_subscriber();
     buttons::init(r.buttons, spawner);
@@ -78,28 +85,23 @@ async fn main(spawner: Spawner) {
     let mut sd = SdBlockDevice::new(r.sdcard);
 
     if buttons::is_held_at_boot(&mut button_events, ButtonId::A, Duration::from_secs(1)).await {
-        // Status LED on while formatting
-        status_led.set(true).await;
+        set_status_led_pattern(StatusLedPattern::On);
 
         if let Err(e) = sd.format().await {
             error!("Failed to format SD card: {}", e);
         }
-
-        // Status LED off after formatting
-        status_led.set(false).await;
     }
 
     let mut usb_builder = usb::init(p.USB);
 
     // Present SD card as USB MSC if button B is held at boot, otherwise run normally
     if buttons::is_held_at_boot(&mut button_events, ButtonId::B, Duration::from_millis(100)).await {
-        // Status LED on when in MSC mode
-        status_led.set(true).await;
-
         let msc = usb::msc::init(&mut usb_builder);
         spawner.spawn(unwrap!(usb::msc::task(msc, sd)));
 
         spawner.spawn(unwrap!(usb::task(usb_builder)));
+
+        set_status_led_pattern(StatusLedPattern::SteadyOneHertz);
     } else {
         #[cfg(feature = "_bq25895")]
         spawner.spawn(unwrap!(power_management::bq25895::task(r.bq25895)));
@@ -146,7 +148,7 @@ async fn main(spawner: Spawner) {
             buttons::button_events_subscriber(),
         )));
 
-        spawner.spawn(unwrap!(status::task(status_led, p.WATCHDOG)));
+        set_status_led_pattern(StatusLedPattern::QuickOneHertz);
     }
 }
 
